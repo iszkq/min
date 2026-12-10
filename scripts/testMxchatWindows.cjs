@@ -17,6 +17,9 @@ const { isPreviewContents, isPreviewHost } = require(path.join(appRoot, 'mxchat-
 const profile = mkdtempSync(path.join(tmpdir(), 'min-window-smoke-'))
 process.env.MXCHAT_MIN_DEV_PROFILE = profile
 app.commandLine.appendSwitch('use-fake-device-for-media-stream')
+// Hosted macOS desktops may not expose EGL. Keep the smoke test on the
+// software compositor; product builds do not change GPU settings.
+if (process.platform === 'darwin' && process.env.CI) app.disableHardwareAcceleration()
 // Exercise Min's permission routing without changing the host OS's preferences.
 systemPreferences.getMediaAccessStatus = () => 'granted'
 process.on('exit', () => { try { rmSync(profile, { recursive: true, force: true }) } catch {} })
@@ -340,6 +343,9 @@ async function run () {
     await controls.executeJavaScript('document.querySelector("#minimize").click()')
     await until('preview minimized', () => win.isMinimized())
     win.restore()
+    await until('preview restored from the dock/taskbar', () => !win.isMinimized() && win.isVisible())
+    if (process.platform === 'darwin') await delay(400)
+    win.focus()
     await controls.executeJavaScript('document.querySelector("#maximize").click()')
     await until('preview maximized', () => win.isMaximized())
     await controls.executeJavaScript('document.querySelector("#maximize").click()')
@@ -512,6 +518,9 @@ async function run () {
     await strip.executeJavaScript('document.querySelector("#minimize").click()')
     await until('tool can minimize', () => win.isMinimized())
     win.restore()
+    await until('tool restored from the dock/taskbar', () => !win.isMinimized() && win.isVisible())
+    if (process.platform === 'darwin') await delay(400)
+    win.focus()
     await strip.executeJavaScript('document.querySelector("#maximize").click()')
     await until('tool can maximize', () => win.isMaximized())
     await strip.executeJavaScript('document.querySelector("#maximize").click()')
