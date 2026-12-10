@@ -28,7 +28,7 @@ node scripts/packageMxchatWindows.js
 
 在目标平台、架构匹配的环境中运行 `npm ci` 和 `npm run build`。运行 `node scripts/prepareMxchatReleaseModels.cjs <输出目录>` 获取带固定校验值和许可说明的中英 Zipformer 及 SenseVoiceSmall，再将 `MXCHAT_MODEL_PACKS` 设为该目录的绝对路径。不同平台可以指定各自的兼容模型目录。打包时会试加载两套模型。
 
-在本机 Python 3.13 环境安装 `rapidocr==3.4.3`、`onnxruntime==1.22.0`、`pyinstaller==6.13.0`，执行 `python scripts/buildMxchatOcr.py dist/mxchat-ocr`。这一步只在构建机运行。将 `MXCHAT_OCR_BUNDLE` 设为生成目录的绝对路径。
+在本机 Python 3.13 环境按 `.github/workflows/build-packages.yml` 安装固定版本的 OCR 构建依赖，执行 `python scripts/buildMxchatOcr.py dist/mxchat-ocr`。这一步只在构建机运行。将 `MXCHAT_OCR_BUNDLE` 设为生成目录的绝对路径。
 
 - Windows x64 执行 `node scripts/packageMxchatWindows.js --with-models`，产物在 `dist/app/mxchat-min-win-x64-offline-ocr`。再执行 `node scripts/packageMxchatSetup.js` 可生成单文件安装程序。
 - Apple 芯片在 arm64 macOS 执行 `npm run buildMacArm`。Intel Mac 在 x64 macOS 执行 `npm run buildMacIntel`。通过 `MXCHAT_MAC_SIGN_IDENTITY` 提供签名证书名称。对外分发 macOS 版本还需要完成公证。

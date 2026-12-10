@@ -54,7 +54,7 @@ jobs:
       - name: Build offline OCR runtime and sample image
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install rapidocr==3.4.3 onnxruntime==1.22.0 pyinstaller==6.13.0
+          python -m pip install rapidocr==3.4.3 onnxruntime==1.22.0 numpy==2.2.6 opencv-python==5.1.0.95 pillow==11.2.1 pyinstaller==6.13.0 pyinstaller-hooks-contrib==2025.4
           python scripts/buildMxchatOcr.py "$env:MXCHAT_OCR_BUNDLE"
           python -c "import os; from PIL import Image, ImageDraw, ImageFont; image=Image.new('RGB',(560,144),'white'); ImageDraw.Draw(image).text((35,42),'MXCHAT 2026',font=ImageFont.load_default(size=48),fill='black'); image.save(os.path.join(os.environ['MXCHAT_RELEASE_FIXTURES'],'ocr.png'))"
       - name: Build and test Windows installer and portable package

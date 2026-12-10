@@ -71,6 +71,7 @@ def build_engine(stage, resources, output):
                     '--workpath', str(stage / 'build'), '--distpath', str(stage / 'dist'),
                     '--specpath', str(stage), '--collect-data', 'rapidocr', '--collect-binaries', 'onnxruntime',
                     '--hidden-import', 'rapidocr.inference_engine.onnxruntime',
+                    '--hidden-import', 'numpy._core._exceptions',
                     str(ROOT / 'mxchat-runtime' / 'paddle_ocr.py')], check=True)
     engine = stage / 'dist' / 'mxchat-ocr'
     shutil.move(resources, engine / 'models')
