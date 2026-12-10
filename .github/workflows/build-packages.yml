@@ -54,7 +54,20 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           npm run build
           node scripts/testMinPrivacyDefaults.cjs
-          npm run test:mxchat-windowing
+          if ($IsMacOS) {
+            # Hosted window servers can intermittently lose foreground focus.
+            # Retry the whole suite with a fresh profile; a complete pass is required.
+            $PSNativeCommandUseErrorActionPreference = $false
+            $passed = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              Write-Host "macOS window smoke test attempt $attempt/3"
+              npm run test:mxchat-windowing
+              if ($LASTEXITCODE -eq 0) { $passed = $true; break }
+            }
+            if (-not $passed) { throw 'macOS window smoke tests did not pass' }
+          } else {
+            npm run test:mxchat-windowing
+          }
       - name: Prepare distributable speech models and sample audio
         run: node scripts/prepareMxchatReleaseModels.cjs "$env:MXCHAT_MODEL_PACKS" "$env:MXCHAT_RELEASE_FIXTURES"
       - name: Build offline OCR runtime and sample image

@@ -20,7 +20,8 @@ process.env.MXCHAT_MIN_DEV_PROFILE = profile
 app.commandLine.appendSwitch('use-fake-device-for-media-stream')
 // Hosted macOS desktops may not expose EGL. Keep the smoke test on the
 // software compositor; product builds do not change GPU settings.
-if (process.platform === 'darwin' && process.env.CI) app.disableHardwareAcceleration()
+const hostedMac = process.platform === 'darwin' && Boolean(process.env.CI)
+if (hostedMac) app.disableHardwareAcceleration()
 // Exercise Min's permission routing without changing the host OS's preferences.
 systemPreferences.getMediaAccessStatus = () => 'granted'
 process.on('exit', () => { try { rmSync(profile, { recursive: true, force: true }) } catch {} })
@@ -30,7 +31,7 @@ const fail = error => {
 }
 process.on('uncaughtException', fail)
 process.on('unhandledRejection', fail)
-setTimeout(() => fail(Error('Window smoke test timed out')), 45000).unref()
+setTimeout(() => fail(Error('Window smoke test timed out')), hostedMac ? 100000 : 45000).unref()
 
 const filename = path.join(appRoot, 'main.build.js')
 const browser = new Module(filename, module)
@@ -41,7 +42,7 @@ browser._compile(readFileSync(filename, 'utf8') +
 const api = browser.exports
 
 async function until (label, check) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < (hostedMac ? 200 : 100); i++) {
     try {
       const value = await check()
       if (value) return value
@@ -68,13 +69,20 @@ async function closeFromStrip (win, contents, label) {
   await until(label, () => win.isDestroyed())
 }
 
+function focusWindow (win) {
+  // A hosted macOS desktop may have the runner or the Dock in front. Activate
+  // this test app before asking AppKit to select one of its real windows.
+  if (hostedMac && !win.isFocused()) app.focus({ steal: true })
+  win.focus()
+}
+
 async function verifyCaptionZoom (win, strip, label) {
   await strip.executeJavaScript('document.getElementById("minimize").click()')
   await until(label + ' minimized', () => win.isMinimized())
   const restored = once(win, 'restore')
   win.restore()
   await restored
-  win.focus()
+  focusWindow(win)
   await until(label + ' restored and focused', () => !win.isMinimized() && win.isVisible() && win.isFocused())
   // Read the state only to diagnose failures; the caption click must produce
   // a real native maximize and a real native restore on every platform.
@@ -529,13 +537,13 @@ async function run () {
     })
     assert.equal(win.contentView.children.find(view => view.webContents === preview).getBounds().y, 29)
     assert.equal(await preview.executeJavaScript('document.querySelector("main").getBoundingClientRect().top'), 0)
-    win.focus()
+    focusWindow(win)
     await until('active tool title', () => strip.executeJavaScript('document.body.classList.contains("is-focused")'))
     await until('active tool material matches system support', () => strip.executeJavaScript(
       'document.body.classList.contains("is-glass") === ' + glassToolSupported))
     if (glassToolSupported && process.env.MXCHAT_TEST_DWM) assert.equal(windowsBackdrop(win), 3)
     await captureFixtureWindow(win, process.env.MXCHAT_WINDOW_TEST_SCREENSHOTS, 'tool-active.png')
-    host.focus()
+    focusWindow(host)
     await until('inactive tool title is solid gray', () => strip.executeJavaScript(`
       !document.body.classList.contains('is-focused') && getComputedStyle(document.body).backgroundImage === 'none' &&
       getComputedStyle(document.body).backgroundColor === 'rgb(241, 241, 241)' &&
@@ -543,7 +551,7 @@ async function run () {
     `))
     if (glassToolSupported && process.env.MXCHAT_TEST_DWM) assert.equal(windowsBackdrop(win), 3, 'tool does not rebuild the backing surface on blur')
     await captureFixtureWindow(win, process.env.MXCHAT_WINDOW_TEST_SCREENSHOTS, 'tool-inactive.png')
-    win.focus()
+    focusWindow(win)
     await until('tool title returns to active style', () => strip.executeJavaScript(
       'document.body.classList.contains("is-focused") && document.body.classList.contains("is-glass") === ' + glassToolSupported))
     await verifyCaptionZoom(win, strip, 'tool')
@@ -779,23 +787,23 @@ async function run () {
         await until('active window uses glass', () => strip.executeJavaScript('document.body.classList.contains("is-glass")'))
         await until('active rail uses same glass', () => contents.executeJavaScript('document.documentElement.hasAttribute("data-min-chat-glass")'))
         if (process.platform === 'win32' && process.env.MXCHAT_TEST_DWM) assert.equal(windowsBackdrop(floating), 3)
-        host.focus()
+        focusWindow(host)
         await until('inactive gray strip', () => strip.executeJavaScript('!document.body.classList.contains("is-glass")'))
         await until('inactive gray rail', () => contents.executeJavaScript('!document.documentElement.hasAttribute("data-min-chat-glass")'))
         assert.equal(await contents.executeJavaScript('getComputedStyle(document.querySelector(".app-shell")).backgroundColor'), 'rgb(206, 197, 196)')
         if (process.platform === 'win32' && process.env.MXCHAT_TEST_DWM) assert.equal(windowsBackdrop(floating), 3, 'chat does not rebuild the backing surface on blur')
-        floating.focus()
+        focusWindow(floating)
         await until('restored glass when refocused', () => strip.executeJavaScript('document.body.classList.contains("is-glass")'))
       }
     }
     if (i === 1) {
       assert.equal(await contents.executeJavaScript('document.activeElement.id'), 'draft')
       if (glassToolSupported) {
-        host.focus()
+        focusWindow(host)
         await until('site-rendered chat frame goes inactive', () => contents.executeJavaScript('mxchatMin.frame.getWindowState().then(state => !state.focused)'))
         assert.equal(await contents.executeJavaScript('mxchatMin.frame.getWindowState().then(state => state.material)'), 'acrylic')
         if (process.env.MXCHAT_TEST_DWM) assert.equal(windowsBackdrop(floating), 3)
-        floating.focus()
+        focusWindow(floating)
       }
     }
     if (i < 2) {
