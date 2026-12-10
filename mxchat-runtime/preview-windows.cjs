@@ -323,6 +323,23 @@ function createPreviewHost (owner, details, origin, openLink, options, kind) {
   const { webContents, webPreferences, ...windowOptions } = options
   const content = new WebContentsView({ webContents, webPreferences })
   const contents = content.webContents
+  if (process.platform === 'darwin') {
+    const parent = BaseWindow.getFocusedWindow()
+    const area = (parent ? screen.getDisplayMatching(parent.getBounds()) : screen.getPrimaryDisplay()).workArea
+    // Keep normal previews smaller than AppKit's zoom frame. Otherwise a
+    // popup that starts at the work-area size can shrink on its first zoom.
+    const width = Math.min(windowOptions.width, Math.floor(area.width * 0.94))
+    const height = Math.min(windowOptions.height, Math.floor(area.height * 0.94))
+    if (width < windowOptions.width || height < windowOptions.height) {
+      Object.assign(windowOptions, {
+        width, height,
+        minWidth: Math.min(windowOptions.minWidth || 0, width),
+        minHeight: Math.min(windowOptions.minHeight || 0, height),
+        x: area.x + Math.round((area.width - width) / 2),
+        y: area.y + Math.round((area.height - height) / 2)
+      })
+    }
+  }
   const win = new BaseWindow({ ...windowOptions, frame: false, show: false, hasShadow: true })
   win.contentView.addChildView(content)
   trackPreview(owner, win, details, origin, openLink, contents)

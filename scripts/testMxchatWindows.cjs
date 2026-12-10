@@ -526,6 +526,11 @@ async function run () {
     return !!popup
   })()`, preview => preview.getTitle() === 'Standalone tool', async (win, preview) => {
     assert.equal(win.getBounds().height, win.getContentSize()[1], 'standalone tools do not add a second system title bar')
+    if (process.platform === 'darwin') {
+      const bounds = win.getBounds()
+      const area = screen.getDisplayMatching(bounds).workArea
+      assert.ok(bounds.width < area.width && bounds.height < area.height, 'an unzoomed tool must leave room for native zoom')
+    }
     await until('late-rendered duplicate tool header is removed', () => preview.executeJavaScript(`
       document.querySelector('.tool-titlebar') && getComputedStyle(document.querySelector('.tool-titlebar')).display === 'none'
     `))
