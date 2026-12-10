@@ -25,6 +25,10 @@ function buildAppMenu (options = {}) {
       label: '检测模型',
       click: function (item, window) { checkMxchatModels(window) }
     },
+    {
+      label: '为此网站启用本机工具',
+      click: function (item, window) { enableLocalToolsForPage(window) }
+    },
     { type: 'separator' },
     {
       label: l('appMenuNewTab'),

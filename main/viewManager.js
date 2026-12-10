@@ -6,7 +6,6 @@ const mxchatRuntime = require('./mxchat-runtime/session.cjs')
 const mxchatViews = new Map()
 const floatingViews = new Map()
 const privateViewCounts = new Map()
-const bundledChatOrigin = 'https://chat.tggo1.com'
 let installingMxchatModels = false
 
 function showModelPrompt (host, options) {
@@ -72,6 +71,26 @@ async function popOutCurrentPage (window) {
     sendIPCToWindow(host, 'mxchat-tab-detached', id)
   } catch (error) {
     if (!host.isDestroyed()) createPrompt({ parent: host, title: '无法弹出页面', text: error.message, ok: '关闭', cancel: false, width: 440, height: 170 }, () => {})
+  }
+}
+
+async function enableLocalToolsForPage (window) {
+  const host = window && windows.getAll().includes(window) ? window : windows.getCurrent()
+  if (!host) return
+  try {
+    const id = await getWindowWebContents(host).executeJavaScript('tabs.getSelected()')
+    if (host.isDestroyed()) return
+    const contents = viewMap[id]?.webContents
+    if (!contents || contents.isDestroyed() || !viewStateMap[id]?.nativeToolsHost) {
+      throw Error('请在地址栏打开需要使用本机工具的网站。')
+    }
+    const origin = mxchatRuntime.localToolsOrigin(contents.getURL())
+    if (origin !== settings.get('nativeToolsOrigin')) settings.set('nativeToolsOrigin', origin)
+    if (!mxchatViews.has(id)) contents.reload()
+  } catch (error) {
+    if (!host.isDestroyed()) createPrompt({
+      parent: host, title: '启用本机工具', text: error.message, ok: '关闭', cancel: false, width: 440, height: 170
+    }, () => {})
   }
 }
 
@@ -546,8 +565,8 @@ ipc.on('createView', function (e, args) {
 })
 
 function isNativeToolSite (url) {
-  return [bundledChatOrigin, settings.get('mxchatOrigin')].some(origin =>
-    origin && mxchatRuntime.sameOrigin(url, origin))
+  const origin = settings.get('nativeToolsOrigin')
+  return Boolean(origin && mxchatRuntime.sameOrigin(url, origin))
 }
 
 function startNativeToolsForFrame (event) {

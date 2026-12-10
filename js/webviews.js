@@ -439,7 +439,7 @@ webviews.bindIPC('setSetting', function (tabId, args, frameId, frameURL) {
   if (!urlParser.isInternalURL(tabs.get(tabId).url)) {
     throw new Error()
   }
-  if (args[0].key === 'mxchatOrigin' && frameURL !== 'min://app/pages/settings/index.html') return
+  if (args[0].key === 'nativeToolsOrigin' && frameURL !== 'min://app/pages/settings/index.html') return
   settings.set(args[0].key, args[0].value)
 })
 

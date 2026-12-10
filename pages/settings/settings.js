@@ -572,19 +572,19 @@ settings.listen('passwordManager', function (value) {
 /* proxy settings */
 
 const nativeToolsSite = document.getElementById('native-tools-site')
-settings.listen('mxchatOrigin', value => { nativeToolsSite.value = value || '' })
+settings.listen('nativeToolsOrigin', value => { nativeToolsSite.value = value || '' })
 nativeToolsSite.addEventListener('input', () => nativeToolsSite.setCustomValidity(''))
 nativeToolsSite.addEventListener('change', () => {
   const value = nativeToolsSite.value.trim()
   if (!value) {
-    settings.set('mxchatOrigin', '')
+    settings.set('nativeToolsOrigin', '')
     return
   }
   try {
     const url = new URL(value)
     const local = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)
     if ((!local && url.protocol !== 'https:') || url.username || url.password) throw Error()
-    settings.set('mxchatOrigin', url.origin)
+    settings.set('nativeToolsOrigin', url.origin)
   } catch {
     nativeToolsSite.setCustomValidity(l('settingsLocalToolsSiteInvalid'))
     nativeToolsSite.reportValidity()

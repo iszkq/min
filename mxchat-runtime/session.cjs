@@ -39,6 +39,14 @@ function sameOrigin (value, origin) {
   try { return new URL(value).origin === origin } catch { return false }
 }
 
+function localToolsOrigin (value) {
+  try {
+    const url = new URL(value)
+    if (!url.username && !url.password) return validOrigin(url.origin)
+  } catch {}
+  throw Error('请先打开可信的 HTTPS 网站。')
+}
+
 function add (record, view, host, checkModels) {
   record.view = view
   record.session = view.webContents.session
@@ -380,4 +388,4 @@ app.on('before-quit', event => {
   void Promise.allSettled([...active.map(record => dispose(record)), ...cleanup]).finally(() => app.quit())
 })
 
-module.exports = { prepare, sameOrigin, add, openPopup, trackPopup, popOut, modelStore }
+module.exports = { prepare, sameOrigin, localToolsOrigin, add, openPopup, trackPopup, popOut, modelStore }
