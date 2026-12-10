@@ -23,12 +23,15 @@ const {
 } = electron
 
 const isDevelopmentMode = process.argv.some(arg => arg === '--development-mode')
-const testProfile = isDevelopmentMode && process.env.MXCHAT_MIN_DEV_PROFILE
+const testProfile = (isDevelopmentMode || !app.isPackaged) && process.env.MXCHAT_MIN_DEV_PROFILE
 if (testProfile && path.isAbsolute(testProfile)) {
   fs.mkdirSync(testProfile, { recursive: true })
   app.setPath('userData', testProfile)
 } else if (isDevelopmentMode) {
-  app.setPath('userData', app.getPath('userData') + '-development')
+  app.setPath('userData', path.join(app.getPath('appData'), 'mxchat Min-development'))
+} else {
+  // Keep the existing profile when updating older builds of this browser.
+  app.setPath('userData', path.join(app.getPath('appData'), 'mxchat Min'))
 }
 
 crashReporter.start({
@@ -90,13 +93,30 @@ if (!isFirstInstance) {
   return
 }
 
-var saveWindowBounds = function () {
-  if (windows.getCurrent()) {
-    var bounds = Object.assign(windows.getCurrent().getBounds(), {
-      maximized: windows.getCurrent().isMaximized()
-    })
-    fs.writeFileSync(path.join(userDataPath, 'windowBounds.json'), JSON.stringify(bounds))
+const browserMinWidth = process.platform === 'win32' ? 400 : 320
+const browserMinHeight = 350
+
+function normalBrowserBounds (bounds, area) {
+  const screenSized = bounds.width >= area.width * 0.95 && bounds.height >= area.height * 0.95
+  const legacyWindowsSize = process.platform === 'win32' &&
+    Math.abs(bounds.width - area.width * 0.76) < 5 && Math.abs(bounds.height - area.height * 0.76) < 5
+  const useDefault = screenSized || legacyWindowsSize
+  const scale = Math.min(1, area.width * 0.8 / 1340, area.height * 0.8 / 950)
+  const defaultWidth = process.platform === 'win32' ? 1340 * scale : area.width * 0.76
+  const defaultHeight = process.platform === 'win32' ? 950 * scale : area.height * 0.76
+  const width = Math.min(area.width, Math.max(browserMinWidth, useDefault ? Math.round(defaultWidth) : bounds.width))
+  const height = Math.min(area.height, Math.max(browserMinHeight, useDefault ? Math.round(defaultHeight) : bounds.height))
+  return {
+    x: useDefault ? area.x + Math.round((area.width - width) / 2) : clamp(bounds.x, area.x, area.x + area.width - width),
+    y: useDefault ? area.y + Math.round((area.height - height) / 2) : clamp(bounds.y, area.y, area.y + area.height - height),
+    width,
+    height
   }
+}
+
+function saveWindowBounds (win) {
+  const bounds = win.getNormalBounds()
+  fs.writeFileSync(path.join(userDataPath, 'windowBounds.json'), JSON.stringify({ ...bounds, maximized: win.isMaximized() }))
 }
 
 function sendIPCToWindow (window, action, data) {
@@ -167,15 +187,8 @@ function createWindow (customArgs = {}) {
     bounds = JSON.parse(data)
   } catch (e) {}
 
-  if (!bounds) { // there was an error, probably because the file doesn't exist
-    var size = electron.screen.getPrimaryDisplay().workAreaSize
-    bounds = {
-      x: 0,
-      y: 0,
-      width: size.width,
-      height: size.height,
-      maximized: true
-    }
+  if (!bounds || !['x', 'y', 'width', 'height'].every(key => Number.isInteger(bounds[key])) || bounds.width <= 0 || bounds.height <= 0) {
+    bounds = { ...electron.screen.getPrimaryDisplay().workArea, maximized: true }
   }
 
   // make the bounds fit inside a currently-active screen
@@ -183,15 +196,7 @@ function createWindow (customArgs = {}) {
   // see: https://github.com/minbrowser/min/issues/904
   var containingRect = electron.screen.getDisplayMatching(bounds).workArea
 
-  bounds = {
-    x: clamp(bounds.x, containingRect.x, (containingRect.x + containingRect.width) - bounds.width),
-    y: clamp(bounds.y, containingRect.y, (containingRect.y + containingRect.height) - bounds.height),
-    width: clamp(bounds.width, 0, containingRect.width),
-    height: clamp(bounds.height, 0, containingRect.height),
-    maximized: bounds.maximized
-  }
-
-  return createWindowWithBounds(bounds, customArgs)
+  return createWindowWithBounds({ ...normalBrowserBounds(bounds, containingRect), maximized: bounds.maximized === true }, customArgs)
 }
 
 function createWindowWithBounds (bounds, customArgs) {
@@ -200,8 +205,8 @@ function createWindowWithBounds (bounds, customArgs) {
     height: bounds.height,
     x: bounds.x,
     y: bounds.y,
-    minWidth: (process.platform === 'win32' ? 400 : 320), // controls take up more horizontal space on Windows
-    minHeight: 350,
+    minWidth: browserMinWidth,
+    minHeight: browserMinHeight,
     titleBarStyle: settings.get('useSeparateTitlebar') ? 'default' : 'hidden',
     trafficLightPosition: { x: 12, y: 10 },
     icon: __dirname + '/icons/icon256.png',
@@ -261,6 +266,7 @@ function createWindowWithBounds (bounds, customArgs) {
   newWin.on('resize', function () {
     // The result of getContentBounds doesn't update until the next tick
     setTimeout(function () {
+      if (newWin.isDestroyed()) return
       const winBounds = newWin.getContentBounds()
       mainView.setBounds({x: 0, y: 0, width: winBounds.width, height: winBounds.height})
     }, 0)
@@ -268,7 +274,7 @@ function createWindowWithBounds (bounds, customArgs) {
 
   newWin.on('close', function () {
     // save the window size for the next launch of the app
-    saveWindowBounds()
+    saveWindowBounds(newWin)
   })
 
   newWin.on('focus', function () {

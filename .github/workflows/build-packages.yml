@@ -1,4 +1,4 @@
-name: Build mxchat Min packages
+name: Build Min packages
 on:
   workflow_dispatch:
   push:
@@ -63,16 +63,16 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           npm run build
           node scripts/packageMxchatWindows.js --with-models
-          $app = (Resolve-Path dist/app/mxchat-min-win-x64-offline-ocr).Path
+          $app = (Resolve-Path dist/app/min-win-x64-offline-ocr).Path
           $env:ELECTRON_RUN_AS_NODE = '1'
-          & (Join-Path $app 'mxchat Min.exe') scripts/checkMxchatPackage.cjs (Join-Path $app 'resources') "$env:MXCHAT_RELEASE_FIXTURES"
+          & (Join-Path $app 'Min.exe') scripts/checkMxchatPackage.cjs (Join-Path $app 'resources') "$env:MXCHAT_RELEASE_FIXTURES"
           Remove-Item Env:ELECTRON_RUN_AS_NODE
           node scripts/packageMxchatSetup.js
           $zip = (Resolve-Path node_modules/7zip-bin/win/x64/7za.exe).Path
           Push-Location dist/app
           try {
-            & $zip a -tzip -mx=3 mxchat-min-windows-x64-portable.zip mxchat-min-win-x64-offline-ocr
-            & $zip t mxchat-min-windows-x64-portable.zip
+            & $zip a -tzip -mx=3 min-windows-x64-portable.zip min-win-x64-offline-ocr
+            & $zip t min-windows-x64-portable.zip
           } finally { Pop-Location }
       - name: Build and test macOS disk image
         if: runner.os == 'macOS'

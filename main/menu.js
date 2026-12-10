@@ -18,15 +18,15 @@ function buildAppMenu (options = {}) {
 
   var tabTaskActions = [
     {
-      label: '打开 mxchat 专用标签…',
+      label: '打开标签',
       click: function (item, window) { openMxchatTab(window) }
     },
     {
-      label: '弹出当前 mxchat 页面',
+      label: '弹出页面',
       click: function (item, window) { popOutMxchatTab(window) }
     },
     {
-      label: '检测 mxchat 离线模型…',
+      label: '检测模型',
       click: function (item, window) { checkMxchatModels(window) }
     },
     { type: 'separator' },

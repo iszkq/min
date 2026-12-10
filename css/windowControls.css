@@ -1,4 +1,5 @@
 body {
+  --browser-toolbar-height: 42px;
   --control-space-top: 0px;
   --control-space-left: 0.3em;
   --control-space-right: 0.3em;
@@ -9,7 +10,10 @@ body {
   display: none;
 }
 
-body.windows:not(.maximized):not(.fullscreen):not(.separate-titlebar),
+body.windows:not(.maximized):not(.fullscreen):not(.separate-titlebar) {
+  --control-space-top: 4px;
+}
+
 body.linux:not(.maximized):not(.fullscreen):not(.separate-titlebar) {
   --control-space-top: 12px;
 }
@@ -38,22 +42,13 @@ body.mac:not(.separate-titlebar):not(.fullscreen) .window-drag-area {
   -webkit-app-region: drag;
 }
 
-body.mac:not(.is-edit-mode):not(.fullscreen):not(.separate-titlebar) #mac-window-drag-area {
-  margin-left: calc(var(--control-space-left) * -1);
-  width: calc(var(--control-space-left) + 1.25em);
-  height: 100%;
-  -webkit-app-region: drag;
+.toolbar-spacer {
+  flex: 1 0 12px;
+  align-self: stretch;
 }
 
-#browser-window-handle {
-  flex: 0 0 clamp(48px, 18vw, 210px);
-  height: 36px;
-  -webkit-app-region: drag;
-}
-
-.separate-titlebar #browser-window-handle,
-.fullscreen #browser-window-handle,
-.is-edit-mode #browser-window-handle { display: none; }
+body:not(.separate-titlebar):not(.fullscreen):not(.task-overlay-is-shown) #navbar,
+body:not(.separate-titlebar):not(.fullscreen) #task-overlay-navbar { -webkit-app-region: drag; }
 
 /* mac window buttons */
 
@@ -66,10 +61,15 @@ body.rtl.mac:not(.fullscreen):not(.separate-titlebar) {
   --control-space-right: 75px;
 }
 
-/* Windows caption buttions */
+/* Reserve a separate strip for the Windows caption buttons. */
 
 body.windows:not(.separate-titlebar) {
   --control-space-right: 138px;
+}
+
+body.windows:not(.separate-titlebar) :is(#navbar, #task-overlay-navbar) {
+  width: calc(100% - var(--control-space-right));
+  padding-inline-end: 0;
 }
 
 .windows-caption-buttons {
@@ -79,22 +79,26 @@ body.windows:not(.separate-titlebar) {
 body.windows:not(.separate-titlebar) .windows-caption-buttons {
   display: flex;
   position: absolute;
-  top: var(--control-space-top);
+  top: 0;
   right: 0;
   z-index: 10;
+  padding-top: var(--control-space-top);
+  background: var(--mx-chrome-surface) right top / 100vw 100% no-repeat;
+  box-shadow: inset 0 -1px var(--mx-chrome-border);
+  -webkit-app-region: no-drag;
 }
 
 .windows-caption-buttons .element {
-  line-height: 36px;
-  width: 36px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: var(--browser-toolbar-height);
   stroke: #000;
-  padding: 0 5px;
-  box-sizing: content-box;
   fill: transparent;
-  text-align: center;
+  -webkit-app-region: no-drag;
 }
 
-body:not(.task-overlay-is-shown).dark-theme .windows-caption-buttons .element {
+.dark-theme .windows-caption-buttons .element {
   stroke: #fff;
 }
 
@@ -105,6 +109,10 @@ body:not(.task-overlay-is-shown).dark-theme .windows-caption-buttons .element {
 
 .windows-caption-buttons .element {
   transition: background-color 0.1s linear, color 0.1s linear;
+}
+.windows-caption-buttons .element:focus-visible {
+  outline: 2px solid var(--mx-chrome-accent);
+  outline-offset: -3px;
 }
 .windows-caption-buttons .element:hover {
   background-color: rgba(196, 196, 196, 0.4);
@@ -142,6 +150,7 @@ body.linux:not(.separate-titlebar) #linux-control-buttons {
   right: 9px;
   z-index: 9;
   width: 76px;
+  -webkit-app-region: no-drag;
 }
 
 body.task-overlay-is-shown #linux-control-buttons {

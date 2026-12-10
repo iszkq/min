@@ -34,7 +34,7 @@ async function recognizeWithFallback (run, fallback, signal) {
 
 function parseAddress (value) {
   const input = String(value || '').trim()
-  if (!input || /\s/.test(input)) throw Error('请输入 mxchat 网站地址')
+  if (!input || /\s/.test(input)) throw Error('请输入网站地址')
   const url = new URL(/^https?:\/\//i.test(input) ? input : 'https://' + input)
   if (url.username || url.password) throw Error('网址不能包含用户名和密码')
   return { url: url.href, origin: validOrigin(url.origin) }
@@ -195,13 +195,13 @@ function popOut (record, host, destroy) {
     record.floating.focus()
     return
   }
-  if (!sameOrigin(record.view.webContents.getURL(), record.origin)) throw Error('请等 mxchat 页面加载完成')
+  if (!sameOrigin(record.view.webContents.getURL(), record.origin)) throw Error('请等页面加载完成')
   record.customFrame = Boolean(record.webFrameReady)
   const login = record.customFrame && record.mode === 'login'
   const win = new BaseWindow({
     width: login ? 360 : 1200, height: login ? 500 : 780, minWidth: login ? 320 : 420, minHeight: 420,
     resizable: !login, maximizable: !login,
-    show: false, title: 'mxchat', autoHideMenuBar: true, frame: !record.customFrame, hasShadow: true
+    show: false, title: 'Min', autoHideMenuBar: true, frame: !record.customFrame, hasShadow: true
   })
   record.floating = win
   win.setMenu(null)
@@ -257,7 +257,7 @@ function modelStore () {
 
 async function localRuntime (record) {
   await cleanedStartup
-  if (record.closed) throw Error('mxchat 会话已结束')
+  if (record.closed) throw Error('此会话已结束')
   const packs = modelStore()
   const windows = process.platform === 'win32'
   const ffmpeg = require('ffmpeg-static')
@@ -292,7 +292,7 @@ async function serviceRequest (record, route, options) {
   const data = options?.body
   if (typeof route !== 'string' || !routes.some(([pattern, methods]) => pattern.test(route) && methods.includes(method))) throw Error('本地接口无效')
   if (data != null && (typeof data !== 'string' && !ArrayBuffer.isView(data) || (typeof data === 'string' ? data.length : data.byteLength) > 24 * 1024 * 1024)) throw Error('文件超过本地接口限制')
-  if (record.closed) throw Error('mxchat 会话已结束')
+  if (record.closed) throw Error('此会话已结束')
   record.native ??= localRuntime(record).catch(error => { record.native = null; throw error })
   const native = await record.native
   const signal = record.requestController.signal
@@ -306,7 +306,7 @@ async function serviceRequest (record, route, options) {
   }
   async function pair () {
     const reply = await request('/v1/session', native.server.pairingCode, { method: 'POST' })
-    if (!reply.ok) throw Error('无法启动 mxchat 会话的本机功能')
+    if (!reply.ok) throw Error('无法启动此会话的本机功能')
     return (await reply.json()).token
   }
   let key = await (native.key ??= pair().catch(error => { native.key = null; throw error }))
@@ -327,8 +327,8 @@ async function serviceRequest (record, route, options) {
 function getTrustedSession (event) {
   const record = sessions.get(event.sender.id)
   if (!record || record.closed || event.senderFrame !== event.sender.mainFrame ||
-    !sameOrigin(event.senderFrame?.url, record.origin)) throw Error('当前标签页没有 mxchat 本机权限')
-  if (!['win32', 'darwin'].includes(process.platform)) throw Error('当前系统未接入 mxchat 本机功能')
+    !sameOrigin(event.senderFrame?.url, record.origin)) throw Error('当前标签页没有本机功能权限')
+  if (!['win32', 'darwin'].includes(process.platform)) throw Error('当前系统未接入本机功能')
   return record
 }
 

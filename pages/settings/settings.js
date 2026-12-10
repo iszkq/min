@@ -589,12 +589,12 @@ const setProxy = (key, value) => {
 settings.get('proxy', (proxy = {}) => {
   toggleProxyOptions(proxy.type)
 
-  proxyTypeInput.options.selectedIndex = proxy.type || 0
+  proxyTypeInput.value = [0, 1, 2].includes(proxy.type) ? proxy.type : 3
   proxyInputs.forEach(item => item.value = proxy[item.name] || '')
 })
 
 proxyTypeInput.addEventListener('change', e => {
-  const proxyType = e.target.options.selectedIndex
+  const proxyType = Number(e.target.value)
   setProxy('type', proxyType)
   toggleProxyOptions(proxyType)
 })

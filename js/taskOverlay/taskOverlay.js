@@ -16,7 +16,7 @@ var taskContainer = document.getElementById('task-area')
 var taskSwitcherButton = document.getElementById('switch-task-button')
 var addTaskButton = document.getElementById('add-task')
 var addTaskLabel = addTaskButton.querySelector('span')
-var taskOverlayNavbar = document.getElementById('task-overlay-navbar')
+var leaveTaskOverlayButton = document.getElementById('leave-task-overlay')
 
 function addTaskFromMenu () {
   /* new tasks can't be created in modal mode */
@@ -206,6 +206,8 @@ var taskOverlay = {
     if (currentTabElement) {
       currentTabElement.classList.add('fakefocus')
       currentTabElement.focus()
+    } else {
+      leaveTaskOverlayButton.focus()
     }
   },
   render: function () {
@@ -384,6 +386,11 @@ var taskOverlay = {
     keybindings.defineShortcut({ keys: 'esc' }, function (e) {
       taskOverlay.hide()
     })
+    taskOverlay.overlayElement.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      taskOverlay.hide()
+    })
 
     keybindings.defineShortcut('enterEditMode', function (e) {
       taskOverlay.hide()
@@ -413,7 +420,7 @@ var taskOverlay = {
       tabEditor.show(tabs.getSelected())
     })
 
-    taskOverlayNavbar.addEventListener('click', function () {
+    leaveTaskOverlayButton.addEventListener('click', function () {
       taskOverlay.hide()
     })
 

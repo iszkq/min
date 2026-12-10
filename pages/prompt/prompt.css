@@ -96,3 +96,108 @@ input:hover[type="button"] {
 .dark-mode input:hover[type="button"] {
   background-color: rgb(80, 84, 92);
 }
+
+.min-prompt {
+  --prompt-surface: #fcfaff;
+  --prompt-ink: #232035;
+  --prompt-muted: #645c77;
+  --prompt-field: #f1edf8;
+  --prompt-border: #ded6eb;
+  --prompt-accent: #7049d3;
+  --prompt-accent-hover: #603abf;
+  --prompt-ready: #1e654d;
+  --prompt-ready-fill: #e4f3ec;
+  background: var(--prompt-surface);
+  color: var(--prompt-ink);
+}
+
+.min-prompt.dark-mode {
+  --prompt-surface: #272333;
+  --prompt-ink: #f6efff;
+  --prompt-muted: #cbc0dc;
+  --prompt-field: #363044;
+  --prompt-border: #50465e;
+  --prompt-accent: #7957d3;
+  --prompt-accent-hover: #8665df;
+  --prompt-ready: #b1ebce;
+  --prompt-ready-fill: #26463d;
+}
+
+.min-prompt .container {
+  padding: 18px 22px;
+  border: 1px solid var(--prompt-border);
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.min-prompt h1 {
+  font: 600 19px/1.4 "Segoe UI", sans-serif;
+  text-align: left;
+  -webkit-app-region: drag;
+}
+
+.min-prompt #label {
+  padding: 0;
+  margin: 7px 0 2px;
+  color: var(--prompt-muted);
+  font: 13px/1.55 "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.min-prompt #prompt-status {
+  list-style: none;
+  margin-top: 14px;
+  border-radius: 10px;
+  padding: 0 12px;
+  background: var(--prompt-field);
+}
+
+.min-prompt #prompt-status li {
+  padding: 9px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.min-prompt #prompt-status li + li { border-top: 1px solid var(--prompt-border); }
+.min-prompt #prompt-status li span { font: 13px/1.4 "Segoe UI", sans-serif; }
+.min-prompt .model-ready,
+.min-prompt .model-missing { border-radius: 10px; padding: 2px 8px; }
+.min-prompt .model-ready { color: var(--prompt-ready); background: var(--prompt-ready-fill); }
+.min-prompt .model-missing { color: var(--prompt-muted); background: var(--prompt-border); }
+
+.min-prompt .input-container { margin: 9px 0 0; padding: 0; }
+.min-prompt .input-container:empty { display: none; }
+.min-prompt .input-container input {
+  padding: 7px 10px;
+  border: 1px solid var(--prompt-border);
+  border-radius: 8px;
+  background: var(--prompt-field);
+  color: var(--prompt-ink);
+  font-size: 13px;
+}
+.min-prompt .buttons {
+  float: none;
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
+}
+.min-prompt .buttons input {
+  min-height: 33px;
+  min-width: 72px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--prompt-border);
+  border-radius: 8px;
+  background: var(--prompt-field);
+  color: var(--prompt-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.min-prompt #ok { order: -1; border-color: transparent; background: var(--prompt-accent); color: #fff; }
+.min-prompt #ok:hover { background: var(--prompt-accent-hover); }
+.min-prompt #cancel:hover { background: var(--prompt-border); }
+.min-prompt input:focus-visible { outline: 2px solid var(--prompt-accent); outline-offset: 2px; }

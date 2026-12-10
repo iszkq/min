@@ -37,7 +37,7 @@ async function main () {
     await fs.symlink('/Applications', path.join(installer, 'Applications'))
     run('ditto', [application, path.join(installer, name)])
     await fs.copyFile('MXCHAT.md', path.join(installer, '开始使用.md'))
-    const filename = path.resolve('dist/app', 'mxchat-min-' + version + '-mac-' + target + '.dmg')
+    const filename = path.resolve('dist/app', 'min-' + version + '-mac-' + target + '.dmg')
     run('hdiutil', ['create', '-ov', '-volname', productName, '-srcfolder', installer, '-fs', 'HFS+', '-format', 'UDZO', filename])
     run('hdiutil', ['verify', filename])
     console.log(filename)

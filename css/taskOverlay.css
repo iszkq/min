@@ -1,51 +1,58 @@
 .simulated-navbar {
   width: 100%;
-  height: calc(36px + var(--control-space-top));
+  height: calc(var(--browser-toolbar-height) + var(--control-space-top));
   background-color: inherit;
   z-index: 1;
   border-bottom: 1px rgba(0, 0, 0, 0.1) solid;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(0, 360px) minmax(12px, 1fr);
   align-items: center;
-  justify-content: center;
+  padding: var(--control-space-top) var(--control-space-right) 0 var(--control-space-left);
 }
 .dark-mode .simulated-navbar {
   border-bottom-color: rgba(255, 255, 255, 0.15);
 }
 
+.simulated-navbar #leave-task-overlay {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  margin-inline-start: 6px;
+  border-radius: 8px;
+  color: var(--mx-sidebar-ink);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+#leave-task-overlay span { font: 13px var(--mx-font-ui); }
+#leave-task-overlay:is(:hover, :focus-visible) { background: var(--mx-sidebar-hover); }
+
 .task-search-input-container {
-  width: 450px;
-  max-width: 60vw;
+  width: 100%;
+  min-width: 0;
   position: relative;
-  padding: 0.25em 3em;
+  -webkit-app-region: no-drag;
 }
 .task-search-input-container i {
   position: absolute;
-  top: 0.55em;
-  left: 3.33em;
+  top: 7px;
+  left: 10px;
+  color: var(--mx-sidebar-muted);
+  pointer-events: none;
 }
 .task-search-input-container input {
   width: 100%;
   border: none;
-  background: rgba(0, 0, 0, 0.075);
-  padding: 0.2em 0.25em 0.2em 1.75em;
-  border-radius: 4px;
+  background: var(--mx-address-surface);
+  padding: 6px 10px 6px 32px;
+  border-radius: 16px;
+  font: 13px var(--mx-font-ui);
+  -webkit-app-region: no-drag;
 }
 
 .dark-mode .task-search-input-container input {
   background: rgba(255, 255, 255, 0.1);
-}
-
-@media all and (max-width: 600px) {
-  .task-search-input-container {
-    max-width: 350px;
-    margin-left: var(--control-space-left);
-    margin-right: calc(var(--control-space-right) + 40px);
-    padding-left: 1em;
-    padding-right: 1em;
-  }
-  .task-search-input-container i {
-    left: 1.33em;
-  }
 }
 
 #switch-task-button {
@@ -91,6 +98,7 @@
   display: block !important;
   transform: scale(1.05);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 .task-container {

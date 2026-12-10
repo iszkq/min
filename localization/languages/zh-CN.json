@@ -69,15 +69,25 @@
     "exitReaderView": "退出阅读模式",
     "newTabLabel": "新标签页", //this is a noun, used for tabs that don't have a page loaded in them yet
     "connectionNotSecure": "你与此站点建立的连接并不安全。",
-    "searchbarPlaceholder": "输入搜索内容或网站地址",
+    "searchbarPlaceholder": "搜索或输入网址",
+    "searchWithOrEnterAddress": "使用 %s 搜索，或输入网址",
+    "searchEngineBaidu": "百度",
+    "searchEngineWikipedia": "维基百科",
+    "privateBrowsing": "无痕浏览",
     "privateTab": "无痕标签页",
     "tabSidebarLabel": "标签页",
     "collapseTabSidebar": "收起标签栏",
     "expandTabSidebar": "展开标签栏",
+    "resizeTabSidebar": "调整标签栏宽度",
     "addTabSidebarLabel": "新建标签页",
     "newTabAction": "新建无痕标签页", //this is a verb, used to label a button that adds a tab to the tabstrip when clicked
     /* task overlay */
     "viewTasks": "查看标签组",
+    "backToBrowsing": "返回浏览",
+    "minimizeWindow": "最小化",
+    "maximizeWindow": "最大化",
+    "restoreWindow": "还原窗口",
+    "closeWindow": "关闭窗口",
     "newTask": "新建标签组", //"new" is a verb - it is used for a button at the bottom of the task overlay
     "defaultTaskName": "标签组 %n", //this is the name used for newly-created tasks; %n is replaced with a number ("task 1", "task 2", etc)
     "taskDeleteWarning": {
@@ -188,6 +198,7 @@
     "settingsKeyboardShortcutsHeading": "快捷键",
     "settingsKeyboardShortcutsHelp": "用逗号分隔多个快捷键",
     "settingsProxyHeading": "代理设置",
+    "settingsSystemProxy": "使用系统代理（默认）",
     "settingsNoProxy": "不使用代理",
     "settingsManualProxy": "手动设置代理",
     "settingsAutomaticProxy": "使用预设代理",

@@ -1,18 +1,18 @@
-# mxchat Min
+# Min
 
-1. Windows 双击安装程序，或解压整个便携包后运行 `mxchat Min.exe`。Mac 打开对应芯片的 DMG，将 `mxchat Min` 拖进「应用程序」。预发行 Mac 包使用即席签名，尚未经过 Apple 公证。
-2. 从 Min 菜单选择「打开 mxchat 专用标签」，输入你信任的 mxchat 网页地址。首次在这个无痕会话中需要登录 Matrix。
-3. 登录后选择「弹出当前 mxchat 页面」。正在运行的会话会移到独立窗口，保留当前聊天和状态。关闭独立窗口会结束该会话。
+1. Windows 双击安装程序，或解压整个便携包后运行 `Min.exe`。Mac 打开对应芯片的 DMG，将 `Min` 拖进「应用程序」。预发行 Mac 包使用即席签名，尚未经过 Apple 公证。
+2. 从 Min 菜单选择「打开标签」，输入你信任的网站地址。此会话可使用本机工具。
+3. 选择「弹出页面」，当前会话会移到独立窗口。关闭独立窗口会结束该会话。
 
-Min 默认使用简体中文，所有网页标签均使用无痕浏览。标签页在左侧竖排，可用地址栏左侧按钮收起或展开。普通网站使用隔离的内存会话，浏览器重启后从空白标签开始。mxchat 专用标签使用独立的磁盘分区，退出时清理该会话的登录、站点数据、设备缓存和本机工具缓存。异常退出后，旧会话目录在下次启动时清理。手动保存的下载、书签和已安装的模型会保留。
+Min 默认使用简体中文，顶部显示「无痕浏览」。标签页在左侧竖排，可用地址栏左侧按钮收起或展开。普通网站使用隔离的内存会话，浏览器重启后从空白标签开始。通过「打开标签」进入的本机会话使用独立的磁盘分区，退出时清理该会话的登录、站点数据、设备缓存和本机工具缓存。异常退出后，旧会话目录在下次启动时清理。手动保存的下载、书签和已安装的模型会保留。
 
-本机 OCR、截图、图片标注、离线语音输入、语音消息转写和听写稿通过专用标签使用。Windows 可滚动完成长截图，Mac 支持延时逐屏追加，首次截屏需要 macOS 屏幕录制权限。选择「检测 mxchat 离线模型」可以查看状态。程序优先检测电脑上已装好的 Zipformer 和 SenseVoice，也会检查旧本地助手的模型目录。关闭会话不会删除模型。
+支持的网页可以调用本机 OCR、截图、图片标注、离线语音输入、语音消息转写和听写稿。Windows 可滚动完成长截图，Mac 支持延时逐屏追加，首次截屏需要 macOS 屏幕录制权限。选择「检测模型」可以查看状态。程序优先检测电脑上已装好的 Zipformer 和 SenseVoice，也会检查旧本地助手的模型目录。关闭会话不会删除模型。
 
 内置模型的版本会在本机未找到兼容模型时直接使用安装包内的 Zipformer 和 SenseVoice，用户安装浏览器后无需再下载语音模型。模型放在安装目录的 `resources/mxchat-models`（macOS 为 `.app/Contents/Resources/mxchat-models`）。麦克风仍使用系统授权。
 
 附带 OCR 的版本使用本机 PP-OCRv5。Windows x64 使用高精度检测和识别，Apple 芯片使用轻量检测和高精度识别，Intel Mac 使用轻量检测和识别。Windows 在 PP-OCRv5 失败或识别不到文字时会尝试系统 OCR。
 
-主窗口沿用 mxchat Windows 客户端的自定义标题栏和窗口按钮，受支持的 Windows 11 版本使用亚克力背景。媒体预览、小勤 AI 和设置在独立窗口中使用各自的标题栏。普通网页没有 mxchat 的本机接口。Office 编辑、桌面托盘、跨应用全局快捷键等仍以 Windows 客户端为准。
+浏览器使用 Min 的标题栏和窗口按钮。支持的站点可在弹出的页面、媒体预览或设置里使用各自的标题栏。只有通过「打开标签」指定的站点可使用本机接口。
 
 ## 构建
 
@@ -22,7 +22,7 @@ npm run build
 node scripts/packageMxchatWindows.js
 ```
 
-打包目录是 `dist/app/mxchat-min-win-x64`。源代码基于 Min 1.35.8，Min 的 Apache 2.0 许可证随发布包提供。
+打包目录是 `dist/app/min-win-x64`。源代码基于 Min 1.35.8，Min 的 Apache 2.0 许可证随发布包提供。
 
 ### 构建包含语音模型和 OCR 的版本
 
@@ -30,7 +30,7 @@ node scripts/packageMxchatWindows.js
 
 在本机 Python 3.13 环境按 `.github/workflows/build-packages.yml` 安装固定版本的 OCR 构建依赖，执行 `python scripts/buildMxchatOcr.py dist/mxchat-ocr`。这一步只在构建机运行。将 `MXCHAT_OCR_BUNDLE` 设为生成目录的绝对路径。
 
-- Windows x64 执行 `node scripts/packageMxchatWindows.js --with-models`，产物在 `dist/app/mxchat-min-win-x64-offline-ocr`。再执行 `node scripts/packageMxchatSetup.js` 可生成单文件安装程序。
+- Windows x64 执行 `node scripts/packageMxchatWindows.js --with-models`，产物在 `dist/app/min-win-x64-offline-ocr`。再执行 `node scripts/packageMxchatSetup.js` 可生成单文件安装程序。
 - Apple 芯片在 arm64 macOS 执行 `npm run buildMacArm`。Intel Mac 在 x64 macOS 执行 `npm run buildMacIntel`。通过 `MXCHAT_MAC_SIGN_IDENTITY` 提供签名证书名称。对外分发 macOS 版本还需要完成公证。
 
 ## 第三方组件

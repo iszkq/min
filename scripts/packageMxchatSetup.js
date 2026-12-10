@@ -3,7 +3,7 @@ const { build, Platform, Arch } = require('electron-builder')
 const { existsSync } = require('node:fs')
 
 if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('请在 64 位 Windows 构建安装程序')
-const main = path.resolve('dist/app', 'mxchat-min-win-x64-offline-ocr')
+const main = path.resolve('dist/app', 'min-win-x64-offline-ocr')
 if (!existsSync(path.join(main, 'resources', 'mxchat-models', 'offline-dictation', 'active.json'))) {
   throw Error('请先打包含语音和 OCR 的 Windows 便携包')
 }
@@ -15,7 +15,7 @@ build({
   config: {
     appId: 'com.mxchat.min',
     directories: { output: 'dist/app/setup' },
-    artifactName: 'mxchat-min-windows-x64-setup.exe',
+    artifactName: 'min-windows-x64-setup.exe',
     win: { icon: 'icons/icon256.ico' },
     nsis: { oneClick: false, perMachine: false }
   }

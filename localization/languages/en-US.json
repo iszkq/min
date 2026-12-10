@@ -70,14 +70,24 @@
     "newTabLabel": "New Tab", //this is a noun, used for tabs that don't have a page loaded in them yet
     "connectionNotSecure": "Your connection to this website is not secure.",
     "searchbarPlaceholder": "Search or enter address",
+    "searchWithOrEnterAddress": "Search with %s or enter an address",
+    "searchEngineBaidu": "Baidu",
+    "searchEngineWikipedia": "Wikipedia",
+    "privateBrowsing": "Private browsing",
     "privateTab": "Private tab",
     "tabSidebarLabel": "Tabs",
     "collapseTabSidebar": "Collapse tab sidebar",
     "expandTabSidebar": "Expand tab sidebar",
+    "resizeTabSidebar": "Resize tab sidebar",
     "addTabSidebarLabel": "New tab",
     "newTabAction": "New Tab", //this is a verb, used to label a button that adds a tab to the tabstrip when clicked
     /* task overlay */
     "viewTasks": "View Tasks",
+    "backToBrowsing": "Back to browsing",
+    "minimizeWindow": "Minimize",
+    "maximizeWindow": "Maximize",
+    "restoreWindow": "Restore window",
+    "closeWindow": "Close window",
     "newTask": "New Task", //"new" is a verb - it is used for a button at the bottom of the task overlay
     "defaultTaskName": "Task %n", //this is the name used for newly-created tasks; %n is replaced with a number ("task 1", "task 2", etc)
     "taskDeleteWarning": {
@@ -188,6 +198,7 @@
     "settingsKeyboardShortcutsHeading": "Keyboard Shortcuts",
     "settingsKeyboardShortcutsHelp": "Use commas to separate multiple shortcuts.",
     "settingsProxyHeading": "Proxy",
+    "settingsSystemProxy": "Use system proxy (default)",
     "settingsNoProxy": "No Proxy",
     "settingsManualProxy": "Manual Configuration",
     "settingsAutomaticProxy": "Automatic Configuration",

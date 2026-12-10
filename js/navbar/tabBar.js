@@ -266,18 +266,83 @@ const tabBar = {
 window.addEventListener('resize', tabBar.handleSizeChange)
 
 const sidebarToggle = document.getElementById('toggle-tab-sidebar')
-sidebarToggle.addEventListener('click', () => {
-  settings.set('collapseTabSidebar', !document.body.classList.contains('tab-sidebar-collapsed'))
-})
-settings.listen('collapseTabSidebar', value => {
-  const collapsed = value === true
+const sidebarResize = document.getElementById('tab-sidebar-resize')
+const collapsedWidth = 52
+const minimumTabWidth = 144
+const defaultTabWidth = 168
+const collapseThreshold = 120
+const maximumTabWidth = () => Math.max(minimumTabWidth, Math.min(320, Math.round(innerWidth * 0.42)))
+let sidebarDrag = null
+
+function showSidebarWidth (width, collapsed) {
+  const maximum = maximumTabWidth()
+  const expandedWidth = Math.min(maximum, Math.max(minimumTabWidth, width))
+  document.body.style.setProperty('--mx-min-sidebar-expanded-width', expandedWidth + 'px')
   document.body.classList.toggle('tab-sidebar-collapsed', collapsed)
   sidebarToggle.setAttribute('aria-expanded', String(!collapsed))
   sidebarToggle.dataset.label = collapsed ? 'expandTabSidebar' : 'collapseTabSidebar'
   sidebarToggle.title = l(sidebarToggle.dataset.label)
   sidebarToggle.setAttribute('aria-label', sidebarToggle.title)
+  sidebarResize.setAttribute('aria-valuemin', collapsedWidth)
+  sidebarResize.setAttribute('aria-valuemax', maximum)
+  sidebarResize.setAttribute('aria-valuenow', collapsed ? collapsedWidth : expandedWidth)
   tabBar.handleSizeChange()
-  if (webviews.selectedId) webviews.resize()
+}
+
+function restoreSidebarPreference () {
+  if (sidebarDrag) return
+  const preference = settings.get('tabSidebarWidth')
+  showSidebarWidth(Number.isInteger(preference) ? preference : defaultTabWidth, settings.get('collapseTabSidebar') === true)
+}
+
+function saveSidebarWidth (width) {
+  const collapsed = width < collapseThreshold
+  if (!collapsed) settings.set('tabSidebarWidth', Math.min(maximumTabWidth(), Math.max(minimumTabWidth, width)))
+  settings.set('collapseTabSidebar', collapsed)
+}
+
+sidebarToggle.addEventListener('click', () => {
+  settings.set('collapseTabSidebar', !document.body.classList.contains('tab-sidebar-collapsed'))
+})
+settings.listen('collapseTabSidebar', restoreSidebarPreference)
+settings.listen('tabSidebarWidth', restoreSidebarPreference)
+window.addEventListener('resize', restoreSidebarPreference)
+
+sidebarResize.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || sidebarDrag) return
+  const width = tabBar.container.offsetWidth
+  sidebarDrag = { id: event.pointerId, x: event.clientX, width, current: width }
+  sidebarResize.focus({ preventScroll: true })
+  sidebarResize.setPointerCapture(event.pointerId)
+  document.body.classList.add('tab-sidebar-resizing')
+  event.preventDefault()
+})
+sidebarResize.addEventListener('pointermove', event => {
+  if (sidebarDrag?.id !== event.pointerId) return
+  sidebarDrag.current = Math.round(sidebarDrag.width + event.clientX - sidebarDrag.x)
+  showSidebarWidth(sidebarDrag.current, sidebarDrag.current < collapseThreshold)
+})
+function finishSidebarResize (event) {
+  if (sidebarDrag?.id !== event.pointerId) return
+  const { current, width } = sidebarDrag
+  sidebarDrag = null
+  document.body.classList.remove('tab-sidebar-resizing')
+  if (event.type === 'pointerup' && current !== width) saveSidebarWidth(current)
+  else restoreSidebarPreference()
+}
+for (const event of ['pointerup', 'lostpointercapture']) sidebarResize.addEventListener(event, finishSidebarResize)
+sidebarResize.addEventListener('dblclick', () => saveSidebarWidth(defaultTabWidth))
+sidebarResize.addEventListener('keydown', event => {
+  const width = tabBar.container.offsetWidth
+  const target = {
+    Home: collapsedWidth,
+    End: maximumTabWidth(),
+    ArrowLeft: width <= minimumTabWidth ? collapsedWidth : Math.max(minimumTabWidth, width - 16),
+    ArrowRight: width === collapsedWidth ? minimumTabWidth : width + 16
+  }[event.key]
+  if (target === undefined) return
+  event.preventDefault()
+  saveSidebarWidth(target)
 })
 
 webviews.bindEvent('tab-site-icon', (tabId, data) => {

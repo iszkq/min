@@ -7,6 +7,12 @@ const mxchatViews = new Map()
 const privateViewCounts = new Map()
 let installingMxchatModels = false
 
+function showModelPrompt (host, options) {
+  return new Promise(resolve => createPrompt({
+    parent: host, width: 432, height: options.rows ? 224 : 165, cancel: false, ...options
+  }, resolve))
+}
+
 async function checkMxchatModels (window) {
   const host = window && !window.isDestroyed() ? window : windows.getCurrent()
   if (!host || !['win32', 'darwin'].includes(process.platform) || installingMxchatModels) return
@@ -16,16 +22,20 @@ async function checkMxchatModels (window) {
     const [dictation, transcription] = await Promise.all([models.active('streaming'), models.active('sensevoice')])
     if (host.isDestroyed()) return
     const allInstalled = dictation && transcription
-    const detail = 'Zipformer 离线输入：' + (dictation ? '已安装' : '未安装') + '\nSenseVoice 转写：' + (transcription ? '已安装' : '未安装')
-    const result = await dialog.showMessageBox(host, {
-      type: 'info', message: 'mxchat 离线模型', detail,
-      buttons: allInstalled ? ['关闭'] : ['安装缺少的模型', '取消'], cancelId: allInstalled ? 0 : 1
+    const result = await showModelPrompt(host, {
+      title: '离线模型',
+      rows: [
+        { name: '语音输入 · Zipformer', ready: Boolean(dictation) },
+        { name: '语音转写 · SenseVoice', ready: Boolean(transcription) }
+      ],
+      ok: allInstalled ? '完成' : '安装缺少的模型',
+      cancel: allInstalled ? false : '取消'
     })
-    if (allInstalled || result.response !== 0) return
+    if (!result || allInstalled || host.isDestroyed()) return
     await require('./mxchat-runtime/install-models.cjs').installModels(models)
-    if (!host.isDestroyed()) await dialog.showMessageBox(host, { type: 'info', message: '离线模型已就绪' })
+    if (!host.isDestroyed()) await showModelPrompt(host, { title: '离线模型已就绪', ok: '完成' })
   } catch (error) {
-    if (!host.isDestroyed()) await dialog.showMessageBox(host, { type: 'warning', message: '模型安装失败', detail: error.message })
+    if (!host.isDestroyed()) await showModelPrompt(host, { title: '模型检测或安装失败', text: error.message, ok: '关闭' })
   } finally { installingMxchatModels = false }
 }
 
@@ -36,9 +46,10 @@ function openMxchatTab (window) {
   const prefill = /^https?:\/\//i.test(currentURL) ? currentURL : (settings.get('mxchatOrigin') || '')
   createPrompt({
     parent: host,
-    text: '输入你信任的 mxchat 网址。此会话可使用本机工具。',
-    values: [{ id: 'mxchatUrl', placeholder: 'https://chat.example.com', value: prefill, type: 'text' }],
-    ok: '打开会话', cancel: '取消', width: 490, height: 190
+    title: '打开标签',
+    text: '输入你信任的网址。此标签页可使用本机工具。',
+    values: [{ id: 'mxchatUrl', placeholder: 'https://example.com', value: prefill, type: 'text' }],
+    ok: '打开', cancel: '取消', width: 440, height: 176
   }, async result => {
     if (!result?.mxchatUrl || host.isDestroyed()) return
     try {
@@ -52,7 +63,7 @@ function openMxchatTab (window) {
       expire.unref()
       sendIPCToWindow(host, 'addTab', { url, mxchatTicket: ticket })
     } catch (error) {
-      if (!host.isDestroyed()) dialog.showMessageBox(host, { type: 'warning', message: '无法打开 mxchat', detail: error.message })
+      if (!host.isDestroyed()) createPrompt({ parent: host, title: '无法打开标签', text: error.message, ok: '关闭', cancel: false, width: 440, height: 170 }, () => {})
     }
   })
 }
@@ -63,7 +74,7 @@ function popOutMxchatTab (window) {
   const id = windows.getState(host).selectedView
   const record = mxchatViews.get(id)
   if (!record) {
-    dialog.showMessageBox(host, { type: 'info', message: '请先打开 mxchat 专用标签', detail: '在 Min 菜单选择「打开 mxchat 专用标签」，然后输入网址。' })
+    createPrompt({ parent: host, title: '弹出页面', text: '先从菜单选择「打开标签」并输入网址，即可将该页面移到独立窗口。', ok: '关闭', cancel: false, width: 440, height: 170 }, () => {})
     return
   }
   try {
@@ -76,7 +87,7 @@ function popOutMxchatTab (window) {
     windows.getState(host).selectedView = null
     sendIPCToWindow(host, 'mxchat-tab-detached', id)
   } catch (error) {
-    dialog.showMessageBox(host, { type: 'warning', message: '无法弹出 mxchat', detail: error.message })
+    createPrompt({ parent: host, title: '无法弹出页面', text: error.message, ok: '关闭', cancel: false, width: 440, height: 170 }, () => {})
   }
 }
 

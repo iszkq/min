@@ -30,7 +30,31 @@ document.addEventListener('DOMContentLoaded', function() {
 window.addEventListener('load', function () {
   var options = ipcRenderer.sendSync('open-prompt', '')
   var params = JSON.parse(options)
-  const { okLabel = 'OK', cancelLabel = 'Cancel', darkMode = -1, values = [] } = params
+  const { title, rows = [], okLabel = 'OK', cancelLabel = 'Cancel', darkMode = false, values = [] } = params
+  const ok = document.getElementById('ok')
+  const cancelButton = document.getElementById('cancel')
+
+  if (title) {
+    const heading = document.getElementById('prompt-title')
+    document.body.classList.add('min-prompt')
+    heading.textContent = title
+    heading.hidden = false
+  }
+
+  if (rows.length) {
+    const list = document.getElementById('prompt-status')
+    for (const status of rows) {
+      const row = document.createElement('li')
+      const name = document.createElement('span')
+      const detail = document.createElement('span')
+      name.textContent = status.name
+      detail.textContent = status.ready ? '已安装' : '未安装'
+      detail.className = status.ready ? 'model-ready' : 'model-missing'
+      row.append(name, detail)
+      list.append(row)
+    }
+    list.hidden = false
+  }
 
   if (values && values.length > 0) {
     const inputContainer = document.getElementById('input-container')
@@ -54,11 +78,6 @@ window.addEventListener('load', function () {
       }
 
       input.addEventListener('keydown', function (e) {
-        if (e.keyCode === 27) {
-          // escape key
-          cancel()
-        }
-
         if (e.keyCode === 13) {
           if (index < values.length - 1) {
             // focus next input
@@ -77,9 +96,13 @@ window.addEventListener('load', function () {
   } else {
     document.getElementById('label').hidden = true
   }
-  document.getElementById('ok').value = okLabel
-  document.getElementById('cancel').value = cancelLabel
-
-  document.getElementById('ok').addEventListener('click', response)
-  document.getElementById('cancel').addEventListener('click', cancel)
+  ok.value = okLabel
+  cancelButton.hidden = cancelLabel === false
+  if (cancelLabel !== false) cancelButton.value = cancelLabel
+  if (!values.length) ok.focus()
+  ok.addEventListener('click', response)
+  cancelButton.addEventListener('click', cancel)
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') cancel()
+  })
 })

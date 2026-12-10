@@ -14,27 +14,27 @@
     <div class="window-drag-area"></div>
 
     <div class="windows-caption-buttons">
-      <div class="element caption-minimise">
+      <button type="button" class="element caption-minimise" data-label="minimizeWindow">
         <svg>
           <line x1="1" y1="5.5" x2="11" y2="5.5" />
         </svg>
-      </div>
-      <div class="element caption-maximize">
+      </button>
+      <button type="button" class="element caption-maximize" data-label="maximizeWindow">
         <svg>
           <rect x="1.5" y="1.5" width="9" height="9" />
         </svg>
-      </div>
-      <div class="element caption-restore">
+      </button>
+      <button type="button" class="element caption-restore" data-label="restoreWindow" hidden>
         <svg>
           <rect x="1.5" y="3.5" width="7" height="7" />
           <polyline points="3.5,3.5 3.5,1.5 10.5,1.5 10.5,8.5 8.5,8.5" />
         </svg>
-      </div>
-      <div class="element caption-close">
+      </button>
+      <button type="button" class="element caption-close" data-label="closeWindow">
         <svg>
           <path d="M1,1 l 10,10 M1,11 l 10,-10" />
         </svg>
-      </div>
+      </button>
     </div>
 
     <button id="linux-control-buttons" class="theme-text-color">
@@ -113,7 +113,6 @@
       class="theme-background-color theme-text-color windowDragHandle"
       tabindex="-1"
     >
-    <div id="mac-window-drag-area"></div>
       <button type="button" id="toggle-tab-sidebar" class="navbar-action-button i carbon:panel-expansion" aria-controls="tab-sidebar" aria-expanded="true" data-label="collapseTabSidebar"></button>
       <div id="toolbar-navigation-buttons" hidden>
           <button
@@ -130,51 +129,32 @@
       ></button>
         <button type="button" id="reload-button" class="navbar-action-button i carbon:renew" data-label="tabMenuReload"></button>
       </div>
+      <div class="toolbar-spacer" aria-hidden="true"></div>
       <div id="address-area">
-        <button type="button" id="current-address" data-label="searchbarPlaceholder"></button>
+        <button type="button" id="search-engine-button" aria-controls="search-engine-picker" aria-expanded="false" data-label="settingsSearchEngineHeading">
+          <i class="i carbon:search" aria-hidden="true"></i>
+          <i class="i carbon:chevron-down" aria-hidden="true"></i>
+        </button>
+        <i id="address-icon" class="i carbon:search" aria-hidden="true"></i>
+        <button type="button" id="current-address" data-label="searchbarPlaceholder"><span id="address-text"></span></button>
         <div id="tab-editor" hidden>
           <input id="tab-editor-input" spellcheck="false" />
         </div>
       </div>
-      <div id="browser-window-handle" aria-hidden="true"></div>
+      <div class="toolbar-spacer" aria-hidden="true"></div>
+      <span id="private-browsing-status" data-label="privateBrowsing">
+        <i class="i carbon:view-off" aria-hidden="true"></i>
+        <span data-string="privateBrowsing"></span>
+      </span>
       <button id="menu-button" class="navbar-action-button i carbon:overflow-menu-vertical" data-label="openMenu"></button>
+
+      <button id="switch-task-button" class="navbar-action-button i carbon:layers" data-label="viewTasks"></button>
     </div>
 
-    <button
-      id="switch-task-button"
-      class="navbar-action-button theme-text-color windowDragHandle i"
-      data-label="viewTasks"
-      tabindex="-1"
-    >
-      <svg
-        version="1.1"
-        viewBox="0.0 0.0 26.0 26.0"
-        fill="none"
-        stroke="none"
-        stroke-linecap="square"
-        stroke-miterlimit="10"
-        xmlns:xlink="http://www.w3.org/1999/xlink"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <g clip-path="url(#p.0)">
-          <path
-            fill="currentColor"
-            d="m0 0l32 0l0 4l-32 0z"
-            fill-rule="evenodd"
-          />
-          <path
-            fill="currentColor"
-            d="m0 11l32 0l0 4l-32 0z"
-            fill-rule="evenodd"
-          />
-          <path
-            fill="currentColor"
-            d="m0 22l32 0l0 4l-32 0z"
-            fill-rule="evenodd"
-          />
-        </g>
-      </svg>
-    </button>
+    <div id="search-engine-picker" popover="manual">
+      <p data-string="settingsSearchEngineHeading"></p>
+      <div id="search-engine-options"></div>
+    </div>
 
     <div id="searchbar" class="theme-background-color theme-text-color">
       <div class="top-answer-area"></div>
@@ -187,6 +167,7 @@
         <div id="tabs-inner" role="tablist" aria-orientation="vertical"></div>
         <button type="button" id="add-tab-button" data-label="newTabAction"><i class="i carbon:add" aria-hidden="true"></i><span data-string="addTabSidebarLabel"></span></button>
       </div>
+      <div id="tab-sidebar-resize" role="separator" tabindex="0" aria-controls="tabs-inner" aria-orientation="vertical" data-label="resizeTabSidebar"></div>
     </aside>
 
     <div id="webviews">
@@ -233,11 +214,15 @@
         class="simulated-navbar windowDragHandle"
         id="task-overlay-navbar"
       >
-      <div class="task-search-input-container">
-        <i class="i carbon:search"></i>
-        <input type="search" id="task-search-input"/>
+        <button type="button" id="leave-task-overlay" data-label="backToBrowsing">
+          <i class="i carbon:arrow-left" aria-hidden="true"></i>
+          <span data-string="backToBrowsing"></span>
+        </button>
+        <div class="task-search-input-container">
+          <i class="i carbon:search" aria-hidden="true"></i>
+          <input type="search" id="task-search-input"/>
+        </div>
       </div>
-    </div>
       <div id="task-area"></div>
       <button id="add-task">
         <i class="i carbon:new-tab"></i>

@@ -90,7 +90,7 @@ for (const e in searchEngines) {
 
 settings.listen('searchEngine', function (value) {
   if (value && value.name) {
-    currentSearchEngine = searchEngines[value.name]
+    currentSearchEngine = searchEngines[value.name] || searchEngines[defaultSearchEngine]
   } else if (value && value.url) {
     var searchDomain
     try {
@@ -107,6 +107,9 @@ settings.listen('searchEngine', function (value) {
 })
 
 var searchEngine = {
+  getAvailable: function () {
+    return Object.values(searchEngines).filter(engine => engine.name !== 'none')
+  },
   getCurrent: function () {
     return currentSearchEngine
   },

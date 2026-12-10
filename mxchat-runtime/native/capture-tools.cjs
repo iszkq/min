@@ -19,7 +19,7 @@ function decodePng(value) {
 }
 async function captureDisplay(display) {
   const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:Math.ceil(display.size.width*display.scaleFactor),height:Math.ceil(display.size.height*display.scaleFactor)}});
-  if(process.platform==='darwin'&&systemPreferences.getMediaAccessStatus('screen')!=='granted')throw Error('请在 macOS 系统设置的「屏幕与系统音频录制」中允许 mxchat Min 截屏');
+  if(process.platform==='darwin'&&systemPreferences.getMediaAccessStatus('screen')!=='granted')throw Error('请在 macOS 系统设置的「屏幕与系统音频录制」中允许 Min 截屏');
   const source=sources.find(s=>s.display_id===String(display.id)) || (sources.length===1?sources[0]:null);
   if(!source || source.thumbnail.isEmpty())throw Error('无法捕获当前屏幕'); return source.thumbnail;
 }

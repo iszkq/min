@@ -110,7 +110,7 @@ module.exports = function (platform, extraOptions) {
       darkModeSupport: true,
       ...(extraOptions.macIdentity !== undefined && { identity: extraOptions.macIdentity }),
       extendInfo: {
-        NSMicrophoneUsageDescription: '用于 mxchat 在本机将麦克风语音转换成文字。',
+        NSMicrophoneUsageDescription: '用于在本机将麦克风语音转换成文字。',
         NSHumanReadableCopyright: null,
         CFBundleDocumentTypes: [
           {

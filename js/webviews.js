@@ -5,9 +5,8 @@ var settings = require('util/settings/settings.js')
 
 var placeholderImg = document.getElementById('webview-placeholder')
 
-var hasSeparateTitlebar = settings.get('useSeparateTitlebar')
-var windowIsMaximized = false // affects navbar height on Windows
-var windowIsFullscreen = false
+const browserToolbar = document.getElementById('navbar')
+const browserSidebar = document.getElementById('tab-sidebar')
 
 function captureCurrentTab (options) {
   if (tabs.get(tabs.getSelected()).private) {
@@ -167,14 +166,9 @@ const webviews = {
         height: window.innerHeight
       }
     } else {
-      if (!hasSeparateTitlebar && (window.platformType === 'linux' || window.platformType === 'windows') && !windowIsMaximized && !windowIsFullscreen) {
-        var navbarHeight = 48
-      } else {
-        var navbarHeight = 36
-      }
-
+      const navbarHeight = browserToolbar.offsetHeight
       const viewMargins = webviews.viewMargins
-      const sidebarWidth = document.getElementById('tab-sidebar').offsetWidth
+      const sidebarWidth = browserSidebar.offsetWidth
 
       let position = {
         x: sidebarWidth + Math.round(viewMargins[3]),
@@ -376,6 +370,10 @@ window.addEventListener('resize', throttle(function () {
   webviews.resize()
 }, 75))
 
+const chromeResize = new ResizeObserver(() => { if (webviews.selectedId) webviews.resize() })
+chromeResize.observe(browserToolbar)
+chromeResize.observe(browserSidebar)
+
 // leave HTML fullscreen when leaving window fullscreen
 ipc.on('leave-full-screen', function () {
   // electron normally does this automatically (https://github.com/electron/electron/pull/13090/files), but it doesn't work for BrowserViews
@@ -393,26 +391,6 @@ webviews.bindEvent('enter-html-full-screen', function (tabId) {
 
 webviews.bindEvent('leave-html-full-screen', function (tabId) {
   webviews.viewFullscreenMap[tabId] = false
-  webviews.resize()
-})
-
-ipc.on('maximize', function () {
-  windowIsMaximized = true
-  webviews.resize()
-})
-
-ipc.on('unmaximize', function () {
-  windowIsMaximized = false
-  webviews.resize()
-})
-
-ipc.on('enter-full-screen', function () {
-  windowIsFullscreen = true
-  webviews.resize()
-})
-
-ipc.on('leave-full-screen', function () {
-  windowIsFullscreen = false
   webviews.resize()
 })
 

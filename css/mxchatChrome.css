@@ -1,81 +1,206 @@
 :root {
-  --mx-min-sidebar-width: clamp(144px, 15vw, 168px);
+  --mx-min-sidebar-expanded-width: 168px;
   --mx-sidebar-surface: #f2edfc;
   --mx-sidebar-ink: #252039;
   --mx-sidebar-muted: #63528a;
   --mx-sidebar-hover: #e8dff8;
   --mx-sidebar-selected: #fff;
   --mx-sidebar-selected-border: #b3a0e7;
+  --mx-chrome-surface: linear-gradient(105deg, #f2edfc, #f5f0f8 70%, #fbefec);
+  --mx-address-surface: #fbf9ff;
+  --mx-chrome-panel: #fff;
+  --mx-chrome-border: #ddd5e7;
+  --mx-chrome-accent: #7551df;
 }
 
+body { --mx-min-sidebar-width: var(--mx-min-sidebar-expanded-width); }
 .tab-sidebar-collapsed { --mx-min-sidebar-width: 52px; }
 
-#toggle-tab-sidebar, #navbar #toolbar-navigation-buttons .navbar-action-button {
-  border-radius: 50%;
-  width: 34px;
-  height: 32px;
-  margin: 2px 0;
+#navbar, #task-overlay-navbar {
+  align-items: center;
+  background: var(--mx-chrome-surface) left top / 100vw 100% no-repeat !important;
+  color: var(--mx-sidebar-ink);
+}
+
+#navbar:before { background: var(--mx-chrome-border); pointer-events: none; }
+
+#navbar .navbar-action-button {
+  flex: none;
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  margin: 0;
   padding: 0;
+  font-size: 18px !important;
+  color: var(--mx-sidebar-muted);
   -webkit-app-region: no-drag;
 }
 
-#toggle-tab-sidebar {
-  flex: none;
-  margin-inline: 9px 4px;
-  color: var(--mx-sidebar-muted);
+#navbar .navbar-action-button:hover:not(:disabled), #navbar #toggle-tab-sidebar {
   background: var(--mx-sidebar-hover);
 }
 
+#navbar #toggle-tab-sidebar { margin-inline: 6px 4px; }
+#navbar #switch-task-button { position: static; }
+#navbar #menu-button { margin-inline-end: 4px; }
 #navbar #toolbar-navigation-buttons { width: auto; }
 #navbar #toolbar-navigation-buttons:not([hidden]) { display: flex; flex: none; }
 #navbar #toolbar-navigation-buttons .navbar-action-button:disabled { opacity: .3; }
-#menu-button { -webkit-app-region: no-drag; }
 
-#address-area {
+#navbar #address-area {
+  --address-inset: 52px;
+  flex: 1 1 auto;
+  height: 30px;
   align-items: center;
-  padding-inline: var(--mx-space-2);
   min-width: 0;
-}
-
-#current-address, #tab-editor {
-  background: var(--mx-panel);
-  border-radius: var(--mx-radius-sm);
-  font-family: var(--mx-font-ui);
+  margin-inline: 8px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: var(--mx-address-surface);
+  anchor-name: --mx-address;
   -webkit-app-region: no-drag;
 }
 
-#current-address {
-  width: 100%;
-  height: 28px;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 var(--mx-space-3);
-  font-size: var(--mx-text-body);
+#navbar #address-area:hover {
+  border-color: var(--mx-chrome-border);
 }
 
-#tab-editor { inset: 4px var(--mx-space-2); width: auto; height: auto; }
-#tab-editor-input { font: var(--mx-text-body) var(--mx-font-ui); }
+#navbar #address-area:focus-within {
+  background: var(--mx-chrome-panel);
+  border-color: var(--mx-chrome-accent);
+  box-shadow: 0 0 0 1px var(--mx-chrome-accent);
+}
+
+#address-icon { position: absolute; left: 11px; display: none; pointer-events: none; color: var(--mx-sidebar-muted); font-size: 15px; }
+#search-engine-button {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 3px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  height: 22px;
+  border-radius: 12px;
+  background: var(--mx-sidebar-hover);
+  color: var(--mx-sidebar-muted);
+  anchor-name: --mx-engine-picker;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+#search-engine-button i:first-child { font-size: 14px; }
+#search-engine-button i:last-child { font-size: 11px; }
+#search-engine-button:hover, #search-engine-button:focus-visible { color: var(--mx-sidebar-ink); }
+body:not(.is-edit-mode) #navbar #address-area.address-has-url { --address-inset: 32px; }
+body:not(.is-edit-mode) .address-has-url #search-engine-button { display: none; }
+body:not(.is-edit-mode) .address-has-url #address-icon { display: block; }
+
+#current-address {
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  padding: 0 12px 0 var(--address-inset);
+  -webkit-app-region: no-drag;
+}
+#address-area:not(.address-has-url) #current-address { color: var(--mx-sidebar-muted); }
+#current-address span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 13px var(--mx-font-ui);
+}
+
+#tab-editor { inset: 0; padding: 0 5px 0 var(--address-inset); width: auto; height: auto; -webkit-app-region: no-drag; }
+#tab-editor-input { min-width: 0; height: 100%; background: transparent; font: 13px var(--mx-font-ui); }
+#tab-editor-input::placeholder { color: var(--mx-sidebar-muted); opacity: 1; }
 .is-edit-mode #current-address { visibility: hidden; }
+
+#private-browsing-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  margin-inline: 6px 4px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: var(--mx-sidebar-hover);
+  color: var(--mx-sidebar-muted);
+}
+#private-browsing-status span { font: 12px var(--mx-font-ui); }
+#private-browsing-status i { font-size: 14px; }
+
+#search-engine-picker {
+  position: fixed;
+  position-anchor: --mx-engine-picker;
+  inset: anchor(bottom) auto auto anchor(left);
+  margin: 7px 0 0;
+  width: 208px;
+  max-height: min(350px, calc(100vh - 65px));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--mx-chrome-border);
+  border-radius: 14px;
+  background: var(--mx-chrome-panel);
+  color: var(--mx-sidebar-ink);
+  box-shadow: 0 6px 22px #20133520;
+}
+#search-engine-picker p {
+  padding: 6px 10px;
+  color: var(--mx-sidebar-muted);
+  font: 12px var(--mx-font-ui);
+}
+#search-engine-options button {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  text-align: start;
+  font: 13px var(--mx-font-ui);
+  cursor: pointer;
+}
+#search-engine-options button:is(:hover, :focus-visible, [aria-pressed='true']) { background: var(--mx-sidebar-hover); }
+#search-engine-options button span { display: none; }
+#search-engine-options button[aria-pressed='true'] span { display: inline; float: inline-end; color: var(--mx-chrome-accent); }
 
 #tab-sidebar {
   position: absolute;
-  inset: calc(36px + var(--control-space-top)) auto 0 0;
+  inset: calc(var(--browser-toolbar-height) + var(--control-space-top)) auto 0 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
   width: var(--mx-min-sidebar-width);
   background: var(--mx-sidebar-surface);
-  border-right: 1px solid var(--mx-border);
+  border-right: 1px solid var(--mx-chrome-border);
   color: var(--mx-sidebar-ink);
 }
+
+#tab-sidebar-resize {
+  position: absolute;
+  z-index: 2;
+  inset: 0 -1px 0 auto;
+  width: 8px;
+  touch-action: none;
+  cursor: ew-resize;
+  outline: none;
+}
+
+#tab-sidebar-resize:after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2px;
+}
+
+#tab-sidebar-resize:is(:hover, :focus-visible):after,
+.tab-sidebar-resizing #tab-sidebar-resize:after { background: var(--mx-sidebar-selected-border); }
+.tab-sidebar-resizing { cursor: ew-resize; }
 
 .tab-sidebar-stack {
   overflow: hidden auto;
   scrollbar-width: thin;
   min-height: 0;
-  padding: 10px 6px;
+  padding: 10px 8px 10px 6px;
 }
 
 #tab-sidebar #add-tab-button {
@@ -115,21 +240,44 @@
 #tab-sidebar .tab-item:focus-visible, #toggle-tab-sidebar:focus-visible, #add-tab-button:focus-visible, #current-address:focus-visible { outline: 2px solid var(--mx-accent); outline-offset: -2px; }
 
 .tab-sidebar-collapsed #tab-sidebar .tab-item { justify-content: center; padding-inline: 0; gap: 0; }
-.tab-sidebar-collapsed #tab-sidebar .tab-item :is(.title-container, .tab-close-button, .icon-tab-not-secure, .reader-button, .tab-audio-button:not(.active), .permission-request-icon:not(.active)),
+.tab-sidebar-collapsed #tab-sidebar .tab-item :is(.title-container, .tab-close-button, .icon-tab-not-secure, .icon-tab-is-private, .reader-button, .tab-audio-button:not(.active), .permission-request-icon:not(.active)),
 .tab-sidebar-collapsed #add-tab-button span { display: none; }
-.tab-sidebar-collapsed #tab-sidebar .icon-tab-is-private {
-  position: absolute;
-  inset: auto 3px 3px auto;
-  height: 12px;
-  width: 12px;
-  border-radius: 50%;
-  background: var(--mx-sidebar-selected);
-  font-size: 9px;
-}
 .tab-sidebar-collapsed #tab-sidebar #add-tab-button { justify-content: center; padding: 0; }
 
 #webviews { margin-left: var(--mx-min-sidebar-width); }
-#searchbar { left: var(--mx-min-sidebar-width); width: calc(100% - var(--mx-min-sidebar-width)); padding-inline: var(--mx-space-2); }
+#searchbar {
+  position-anchor: --mx-address;
+  left: anchor(left, 8px);
+  top: calc(var(--browser-toolbar-height) + var(--control-space-top) + 4px);
+  width: anchor-size(width, calc(100% - 16px));
+  padding: 6px;
+  border: 1px solid var(--mx-chrome-border);
+  border-radius: 14px;
+  background: var(--mx-chrome-panel) !important;
+  color: var(--mx-sidebar-ink);
+  box-shadow: 0 6px 22px #19112b20;
+}
+
+#searchbar:not(:has(> :not(:empty))) { visibility: hidden; }
+#searchbar .searchbar-item { border-radius: 8px; padding-inline: 34px 33px; }
+#searchbar .searchbar-item > :is(i, .icon-image) { inset-inline-start: 10px; }
+#searchbar .searchbar-item:is(:focus, .fakefocus) { background: var(--mx-sidebar-hover); }
+
+@media (min-width: 721px) {
+  #navbar #address-area {
+    flex: 0 1 min(1120px, calc(65vw - 290px));
+  }
+}
+
+@media (max-width: 720px) {
+  #searchbar { left: 8px; width: calc(100% - 16px); }
+  #navbar .navbar-action-button { width: 25px; }
+  #navbar #toggle-tab-sidebar { margin-inline: 3px; }
+  #private-browsing-status { padding: 4px; margin-inline: 2px; }
+  #private-browsing-status span { display: none; }
+  .toolbar-spacer { flex-basis: 7px; }
+}
+
 .fullscreen #tab-sidebar { display: none; }
 .fullscreen #webviews { margin-left: 0; }
 
@@ -140,5 +288,9 @@
   --mx-sidebar-hover: #383246;
   --mx-sidebar-selected: #332c42;
   --mx-sidebar-selected-border: #786699;
+  --mx-chrome-surface: linear-gradient(105deg, #282338, #26222f);
+  --mx-address-surface: #352e43;
+  --mx-chrome-panel: #2f293a;
+  --mx-chrome-border: #484050;
+  --mx-chrome-accent: #ac8cff;
 }
-.dark-theme :is(#current-address, #tab-editor) { background: rgba(255, 255, 255, .1); }

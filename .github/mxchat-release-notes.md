@@ -1,14 +1,15 @@
 ## 下载安装
 
-- Windows x64：下载 `mxchat-min-windows-x64-setup.exe`。也可下载便携 ZIP，完整解压后运行 `mxchat Min.exe`。
-- Apple 芯片 Mac：下载 `mxchat-min-1.35.8-mac-arm64.dmg`。
-- Intel Mac：下载 `mxchat-min-1.35.8-mac-x64.dmg`。
+- Windows x64 可下载 `min-windows-x64-setup.exe`，或解压 `min-windows-x64-portable.zip` 后运行 `Min.exe`。
+- Apple 芯片 Mac 可下载 `min-1.35.8-mac-arm64.dmg`。
+- Intel Mac 可下载 `min-1.35.8-mac-x64.dmg`。
 
-打开 Min 菜单中的「打开 mxchat 专用标签」，输入自己的 mxchat 网址，即可使用内置离线工具。程序优先使用电脑中已有的兼容语音模型。首次使用麦克风或 macOS 截屏时需要系统权限。
+打开 Min 菜单中的「打开标签」，输入信任的网站地址，即可在支持的网页使用内置离线工具。程序优先使用电脑中已有的兼容语音模型。首次使用麦克风或 macOS 截屏时需要系统权限。
 
 - 编辑器听写使用中英 Zipformer，语音消息和音频文件使用 SenseVoiceSmall 在本机转写。
 - 图片识别使用 PP-OCRv5。Windows 用高精度检测和识别，Apple 芯片用轻量检测与高精度识别，Intel Mac 用轻量模型。
-- 标签页默认无痕。左侧标签栏可折叠，顶部留有更宽的拖动区。mxchat 主窗口、媒体和 Office 文档可以独立打开。
+- 默认跟随系统代理。地址栏可以选择搜索引擎，顶部显示无痕状态，左侧标签栏可拖动调整宽度或收成图标。
+- Windows 顶部空白区使用原生窗口拖动。标签组增加「返回浏览」，窗口按钮在标签组里也可使用。支持的站点可以独立打开页面、媒体和 Office 文档。
 - Windows 长截图支持自动滚动拼接。macOS 长截图通过延时逐屏追加。
 - Mac 预发行包为即席签名，尚未经 Apple 公证。Windows 安装器未做发行者签名。
 
