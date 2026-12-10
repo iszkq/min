@@ -1,0 +1,62 @@
+name: Publish mxchat Min release
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful Build mxchat Min packages run ID
+        required: true
+        type: string
+      tag:
+        description: Release tag
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: ${{ inputs.build_run }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the build and record its source commit
+        run: |
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^mxchat-min-v[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ ]]
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" --jq 'select(.conclusion == "success" and .head_branch == "master" and .path == ".github/workflows/build-packages.yml") | .head_sha')
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          echo "BUILD_SHA=$sha" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: release
+          merge-multiple: true
+      - name: Upload and publish
+        shell: bash
+        run: |
+          mapfile -t files < <(find release -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*-portable.zip' \) | sort)
+          [[ "${#files[@]}" == 4 ]]
+          printf '%s\n' "${files[@]}" | grep -q -- '-mac-arm64\.dmg$'
+          printf '%s\n' "${files[@]}" | grep -q -- '-mac-x64\.dmg$'
+          printf '%s\n' "${files[@]}" | grep -q -- '-windows-x64-setup\.exe$'
+          printf '%s\n' "${files[@]}" | grep -q -- '-windows-x64-portable\.zip$'
+          for file in "${files[@]}"; do
+            (cd "$(dirname "$file")" && sha256sum "$(basename "$file")")
+          done > release/SHA256SUMS.txt
+          if ! gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' > draft-state; then
+            gh release create "$RELEASE_TAG" --target "$BUILD_SHA" --title 'mxchat Min 1.35.8 预发行版 1' --notes-file .github/mxchat-release-notes.md --prerelease --draft
+          else
+            [[ "$(cat draft-state)" == true ]]
+          fi
+          for file in "${files[@]}" release/SHA256SUMS.txt; do
+            gh release upload "$RELEASE_TAG" "$file" --clobber
+          done
+          [[ "$(gh release view "$RELEASE_TAG" --json assets --jq '.assets | length')" == 5 ]]
+          gh release edit "$RELEASE_TAG" --draft=false
