@@ -5,6 +5,7 @@ const controls = new Map()
 const stripPath = path.join(__dirname, 'native', 'window-strip.html')
 const supported = ['win32', 'darwin'].includes(process.platform)
 const sizes = { chat: 34, controls: 48, tool: 29 }
+const previewStripModes = new Set(['preview', 'controls', 'tool', 'utility', 'utility-with-close'])
 
 function createStrip (win, mode, title = '') {
   const view = new WebContentsView({
@@ -83,7 +84,12 @@ ipcMain.on('mxchat-strip:action', (event, action) => {
   else if (action === 'maximize') {
     if (win.isFullScreen()) win.setFullScreen(false)
     else if (win.isMaximized()) win.unmaximize()
-    else if (win.isMaximizable()) win.maximize()
+    else if (process.platform === 'darwin' && previewStripModes.has(mode) && win.isResizable()) {
+      // Electron's isMaximizable() reads the hidden Cocoa zoom button on
+      // macOS. That indicator can be disabled after restoring a frameless
+      // window from the Dock, even though the custom title bar can zoom it.
+      win.maximize()
+    } else if (win.isMaximizable()) win.maximize()
   } else if (action === 'close') win.close()
 })
 

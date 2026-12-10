@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict')
 const { execFile, execFileSync } = require('node:child_process')
 const { randomInt } = require('node:crypto')
+const { once } = require('node:events')
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { createServer } = require('node:http')
 const Module = require('node:module')
@@ -65,6 +66,27 @@ async function clickClosingControl (contents, selector) {
 async function closeFromStrip (win, contents, label) {
   await clickClosingControl(contents, '#close')
   await until(label, () => win.isDestroyed())
+}
+
+async function verifyCaptionZoom (win, strip, label) {
+  await strip.executeJavaScript('document.getElementById("minimize").click()')
+  await until(label + ' minimized', () => win.isMinimized())
+  const restored = once(win, 'restore')
+  win.restore()
+  await restored
+  win.focus()
+  await until(label + ' restored and focused', () => !win.isMinimized() && win.isVisible() && win.isFocused())
+  // Read the state only to diagnose failures; the caption click must produce
+  // a real native maximize and a real native restore on every platform.
+  const preceding = { bounds: win.getBounds(), maximizable: win.isMaximizable(), resizable: win.isResizable() }
+  try {
+    await strip.executeJavaScript('document.getElementById("maximize").click()')
+    await until(label + ' maximized', () => win.isMaximized())
+    await strip.executeJavaScript('document.getElementById("maximize").click()')
+    await until(label + ' unmaximized', () => !win.isMaximized())
+  } catch (cause) {
+    throw Error(label + ' zoom from ' + JSON.stringify(preceding) + ' to ' + JSON.stringify(win.getBounds()), { cause })
+  }
 }
 
 async function fixture (handler) {
@@ -359,16 +381,7 @@ async function run () {
     await captureFixtureWindow(win, process.env.MXCHAT_WINDOW_TEST_SCREENSHOTS, 'preview-inline.png')
     await pin.executeJavaScript('document.querySelector("#pin").click()')
     await until('preview unpinned', () => !win.isAlwaysOnTop())
-    await controls.executeJavaScript('document.querySelector("#minimize").click()')
-    await until('preview minimized', () => win.isMinimized())
-    win.restore()
-    await until('preview restored from the dock/taskbar', () => !win.isMinimized() && win.isVisible())
-    if (process.platform === 'darwin') await delay(400)
-    win.focus()
-    await controls.executeJavaScript('document.querySelector("#maximize").click()')
-    await until('preview maximized', () => win.isMaximized())
-    await controls.executeJavaScript('document.querySelector("#maximize").click()')
-    await until('preview restored', () => !win.isMaximized())
+    await verifyCaptionZoom(win, controls, 'preview')
     await closeFromStrip(win, controls, 'inline close button destroyed the preview')
   })
   const largeImage = nativeImage.createFromBitmap(Buffer.alloc(1600 * 900 * 4, 255), { width: 1600, height: 900 }).toDataURL()
@@ -533,16 +546,7 @@ async function run () {
     win.focus()
     await until('tool title returns to active style', () => strip.executeJavaScript(
       'document.body.classList.contains("is-focused") && document.body.classList.contains("is-glass") === ' + glassToolSupported))
-    await strip.executeJavaScript('document.querySelector("#minimize").click()')
-    await until('tool can minimize', () => win.isMinimized())
-    win.restore()
-    await until('tool restored from the dock/taskbar', () => !win.isMinimized() && win.isVisible())
-    if (process.platform === 'darwin') await delay(400)
-    win.focus()
-    await strip.executeJavaScript('document.querySelector("#maximize").click()')
-    await until('tool can maximize', () => win.isMaximized())
-    await strip.executeJavaScript('document.querySelector("#maximize").click()')
-    await until('tool can restore', () => !win.isMaximized())
+    await verifyCaptionZoom(win, strip, 'tool')
   })
   await checkPreview('Boolean(window.open("/preview.html", "_blank"))', preview => preview.getURL() === office + '/document',
     async (win, preview) => {

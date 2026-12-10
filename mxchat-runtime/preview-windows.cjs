@@ -529,7 +529,8 @@ function createPreviewHost (owner, details, origin, openLink, options, kind) {
           return image?.naturalWidth ? { width:image.naturalWidth, height:image.naturalHeight } : null
         })()`
         }])
-        if (media && !win.isDestroyed() && id === documentId && !fitted && (media.video || !revealed)) {
+        if (media && !win.isDestroyed() && id === documentId && !fitted &&
+            !win.isMinimized() && !win.isMaximized() && !win.isFullScreen() && (media.video || !revealed)) {
           fitted = true
           if (media.video) fitVideo(win, media, inlineHeight, resizeMedia)
           else fitImage(win, [media.width, media.height], inlineHeight)
