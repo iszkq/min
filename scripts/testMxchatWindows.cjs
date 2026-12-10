@@ -41,11 +41,30 @@ const api = browser.exports
 
 async function until (label, check) {
   for (let i = 0; i < 100; i++) {
-    const value = await check()
-    if (value) return value
+    try {
+      const value = await check()
+      if (value) return value
+    } catch (cause) {
+      throw Error('Failed while waiting for: ' + label, { cause })
+    }
     await delay(50)
   }
   throw Error('Timed out: ' + label)
+}
+
+async function clickClosingControl (contents, selector) {
+  // Its click can destroy the frame before Chromium returns the script result.
+  // Callers must still verify the window/permission outcome independently.
+  try {
+    await contents.executeJavaScript(`document.querySelector(${JSON.stringify(selector)}).click()`)
+  } catch (error) {
+    if (!/^(?:Render frame was disposed before the request completed|Object has been destroyed)\.?$/.test(error.message)) throw error
+  }
+}
+
+async function closeFromStrip (win, contents, label) {
+  await clickClosingControl(contents, '#close')
+  await until(label, () => win.isDestroyed())
 }
 
 async function fixture (handler) {
@@ -350,8 +369,7 @@ async function run () {
     await until('preview maximized', () => win.isMaximized())
     await controls.executeJavaScript('document.querySelector("#maximize").click()')
     await until('preview restored', () => !win.isMaximized())
-    await controls.executeJavaScript('document.querySelector("#close").click()')
-    await until('inline close button destroyed the preview', () => win.isDestroyed())
+    await closeFromStrip(win, controls, 'inline close button destroyed the preview')
   })
   const largeImage = nativeImage.createFromBitmap(Buffer.alloc(1600 * 900 * 4, 255), { width: 1600, height: 900 }).toDataURL()
   const ocrFigure = figure.replace('Image preview', 'OCR geometry')
@@ -612,8 +630,7 @@ async function run () {
       assert.equal(win.contentView.children.find(view => view.webContents === preview).getBounds().y, 29)
       assert.ok(await preview.executeJavaScript('getComputedStyle(document.querySelector(".dialog-header")).display === "none"'))
       assert.ok(await preview.executeJavaScript('document.querySelector("main").getBoundingClientRect().top < 12'))
-      await strip.executeJavaScript('document.querySelector("#close").click()')
-      await until('tool closes from the only title bar', () => win.isDestroyed())
+      await closeFromStrip(win, strip, 'tool closes from the only title bar')
     })
   }
 
@@ -674,8 +691,7 @@ async function run () {
         document.getElementById('close')?.getClientRects().length > 0`)
       return ready && candidate
     })
-    await previewStrip.executeJavaScript('document.querySelector("#close").click()')
-    await until('native close for ' + dialogTitle, () => popup.isDestroyed())
+    await closeFromStrip(popup, previewStrip, 'native close for ' + dialogTitle)
   }
   await checkAttachmentModal(text, 'Text preview', '文档预览')
   await checkAttachmentModal(figure, 'Image preview', '图片预览')
@@ -694,7 +710,7 @@ async function run () {
     assert.equal(await prompt.webContents.executeJavaScript('document.activeElement.id'), 'cancel')
     if (parent === host) await until('visible address-bar permission indicator', () =>
       chrome.executeJavaScript('!document.getElementById("microphone-request-button").hidden'))
-    await prompt.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(selection)}).click()`)
+    await clickClosingControl(prompt.webContents, selection)
     return request
   }
   assert.equal(await answerMic(host, '#cancel'), 'NotAllowedError')
@@ -702,8 +718,10 @@ async function run () {
   for (let i = 0; i < 3; i++) {
     if (i === 1) {
       api.settings.set('nativeToolsOrigin', site)
+      const reloaded = new Promise(resolve => contents.once('did-finish-load', resolve))
       contents.reload()
-      await until('native window bridge ready', () => contents.executeJavaScript('!!window.mxchatMin'))
+      await reloaded
+      assert.equal(await contents.executeJavaScript('!!window.mxchatMin'), true, 'native window bridge ready')
       await contents.executeJavaScript(`(async () => {
         if(!mxchatMin.previewChrome||!mxchatMin.captureHide||!mxchatMin.imageActions)throw Error('Outdated mxchat preload')
         window.chatState = 314
@@ -835,7 +853,7 @@ async function run () {
     } else if (i === 0) {
       const [strip] = localStrips(floating)
       assert.ok(strip)
-      await strip.executeJavaScript('document.querySelector("#close").click()')
+      await closeFromStrip(floating, strip, 'independent chat closes from its title bar')
     } else {
       floating.close()
     }
