@@ -11,6 +11,25 @@ const tabEditor = require('navbar/tabEditor.js')
 const progressBar = require('navbar/progressBar.js')
 const permissionRequests = require('navbar/permissionRequests.js')
 const siteIcons = new Map()
+let tabPreviewTimer = 0
+let previewedTab = null
+
+function hideTabPreview () {
+  clearTimeout(tabPreviewTimer)
+  if (!previewedTab) return
+  previewedTab = null
+  ipc.send('min:hide-tab-preview')
+}
+
+function showTabPreview (element, id) {
+  hideTabPreview()
+  previewedTab = element
+  tabPreviewTimer = setTimeout(() => {
+    if (previewedTab !== element || !element.isConnected || !element.classList.contains('has-url')) return
+    const sidebar = tabBar.container.getBoundingClientRect()
+    ipc.send('min:show-tab-preview', { id, x: sidebar.right, y: element.getBoundingClientRect().top - 4 })
+  }, 280)
+}
 
 const tabBar = {
   navBar: document.getElementById('navbar'),
@@ -26,6 +45,7 @@ const tabBar = {
     return tabBar.getTab(tabId).querySelector('.tab-input')
   },
   setActiveTab: function (tabId) {
+    hideTabPreview()
     var activeTab = document.querySelector('.tab-item.active')
 
     if (activeTab) {
@@ -108,6 +128,11 @@ const tabBar = {
 
     tabEl.appendChild(titleContainer)
 
+    tabEl.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'mouse' && event.buttons === 0) showTabPreview(tabEl, data.id)
+    })
+    tabEl.addEventListener('pointerleave', hideTabPreview)
+    tabEl.addEventListener('pointerdown', hideTabPreview)
     tabEl.addEventListener('click', () => tabBar.events.emit('tab-selected', data.id))
     tabEl.addEventListener('keydown', event => {
       if (event.target === tabEl && (event.key === 'Enter' || event.key === ' ')) {
@@ -146,11 +171,7 @@ const tabBar = {
     var titleEl = tabEl.querySelector('.title')
     titleEl.textContent = tabTitle
 
-    tabEl.title = tabTitle
-    if (tabData.private) {
-      tabEl.title += ' (' + l('privateTab') + ')'
-    }
-    tabEl.setAttribute('aria-label', tabEl.title)
+    tabEl.setAttribute('aria-label', tabData.private ? tabTitle + ' (' + l('privateTab') + ')' : tabTitle)
 
     var tabUrl = urlParser.getDomain(tabData.url)
     if (tabUrl.startsWith('www.') && tabUrl.split('.').length > 2) {
@@ -189,6 +210,7 @@ const tabBar = {
     }
   },
   updateAll: function () {
+    hideTabPreview()
     empty(tabBar.containerInner)
     tabBar.tabElementMap = {}
 
@@ -215,6 +237,7 @@ const tabBar = {
   removeTab: function (tabId) {
     var tabEl = tabBar.getTab(tabId)
     if (tabEl) {
+      if (previewedTab === tabEl) hideTabPreview()
       // The tab does not have a corresponding .tab-item element.
       // This happens when destroying tabs from other task where this .tab-item is not present
       tabBar.containerInner.removeChild(tabEl)
@@ -264,6 +287,8 @@ const tabBar = {
 }
 
 window.addEventListener('resize', tabBar.handleSizeChange)
+window.addEventListener('blur', hideTabPreview)
+document.querySelector('.tab-sidebar-stack').addEventListener('scroll', hideTabPreview)
 
 const sidebarToggle = document.getElementById('toggle-tab-sidebar')
 const sidebarResize = document.getElementById('tab-sidebar-resize')

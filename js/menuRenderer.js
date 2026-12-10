@@ -75,8 +75,7 @@ module.exports = {
       }
 
       var newTab = tabs.add({
-        url: data.url || '',
-        mxchatTicket: data.mxchatTicket
+        url: data.url || ''
       })
 
       browserUI.addTab(newTab, {

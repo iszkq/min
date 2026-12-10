@@ -11,7 +11,6 @@ const { captureAssets } = require('./capture-assets.cjs')
 const { bundledOcr } = require('./paddle-ocr.cjs')
 
 const sessions = new Map()
-const openings = new Map()
 const cleanup = new Set()
 const prefix = 'mxchat-private-'
 const tagPattern = /^mxchat-private-[0-9a-f-]{36}$/
@@ -32,33 +31,12 @@ async function recognizeWithFallback (run, fallback, signal) {
   return fallback()
 }
 
-function parseAddress (value) {
-  const input = String(value || '').trim()
-  if (!input || /\s/.test(input)) throw Error('请输入网站地址')
-  const url = new URL(/^https?:\/\//i.test(input) ? input : 'https://' + input)
-  if (url.username || url.password) throw Error('网址不能包含用户名和密码')
-  return { url: url.href, origin: validOrigin(url.origin) }
-}
-
 function prepare (origin) {
   return { origin: validOrigin(origin), tag: prefix + randomUUID(), children: new Set(), popups: new Map(), mode: 'login', material: 'none', closed: false, requestController: new AbortController() }
 }
 
 function sameOrigin (value, origin) {
   try { return new URL(value).origin === origin } catch { return false }
-}
-
-function appliedPreferences (record) {
-  return {
-    partition: 'persist:' + record.tag,
-    additionalArguments: ['--mxchat-trusted-origin=' + record.origin],
-    javascript: true,
-    nodeIntegration: false,
-    nodeIntegrationInSubFrames: false,
-    webSecurity: true,
-    sandbox: true,
-    contextIsolation: true
-  }
 }
 
 function add (record, view, host, checkModels) {
@@ -70,7 +48,7 @@ function add (record, view, host, checkModels) {
   view.webContents.once('destroyed', () => void dispose(record))
 
   function audioPermission (contents, requestOrigin, details) {
-    return contents === record.view.webContents && details.isMainFrame &&
+    return record.isOriginAllowed() && contents === record.view.webContents && details.isMainFrame &&
       sameOrigin(requestOrigin, record.origin) && sameOrigin(contents.getURL(), record.origin)
   }
   record.session.setPermissionRequestHandler((contents, permission, answer, details) => {
@@ -114,7 +92,7 @@ function dispose (record) {
     const native = await record.native?.catch(() => null)
     if (native) await native.server.close()
     await removeFolder(nativeRoot(), record.tag).catch(() => {})
-    if (record.session) {
+    if (record.session?.isPersistent()) {
       await record.session.closeAllConnections().catch(() => {})
       await record.session.clearData().catch(error => console.error('mxchat session data cleanup:', error.message))
       await Promise.allSettled([record.session.clearCache(), record.session.clearAuthCache(), record.session.clearHostResolverCache()])
@@ -195,13 +173,14 @@ function popOut (record, host, destroy) {
     record.floating.focus()
     return
   }
-  if (!sameOrigin(record.view.webContents.getURL(), record.origin)) throw Error('请等页面加载完成')
+  if (record.origin && !sameOrigin(record.view.webContents.getURL(), record.origin)) throw Error('请等页面加载完成')
   record.customFrame = Boolean(record.webFrameReady)
   const login = record.customFrame && record.mode === 'login'
   const win = new BaseWindow({
     width: login ? 360 : 1200, height: login ? 500 : 780, minWidth: login ? 320 : 420, minHeight: 420,
     resizable: !login, maximizable: !login,
-    show: false, title: 'Min', autoHideMenuBar: true, frame: !record.customFrame, hasShadow: true
+    show: false, title: record.customFrame ? 'Min' : record.view.webContents.getTitle() || 'Min',
+    autoHideMenuBar: true, frame: !record.customFrame, hasShadow: true
   })
   record.floating = win
   win.setMenu(null)
@@ -213,7 +192,13 @@ function popOut (record, host, destroy) {
   }
   win.on('resize', fit)
   for (const event of ['focus', 'blur', 'maximize', 'unmaximize']) win.on(event, () => sendWindowState(record))
-  win.once('closed', () => { record.floating = null; setImmediate(destroy) })
+  const updateTitle = (_event, title) => { if (!win.isDestroyed()) win.setTitle(title || 'Min') }
+  if (!record.customFrame) record.view.webContents.on('page-title-updated', updateTitle)
+  win.once('closed', () => {
+    record.view.webContents.removeListener('page-title-updated', updateTitle)
+    record.floating = null
+    setImmediate(destroy)
+  })
   fit()
   applyWindowMaterial(record)
   sendWindowState(record)
@@ -326,7 +311,7 @@ async function serviceRequest (record, route, options) {
 
 function getTrustedSession (event) {
   const record = sessions.get(event.sender.id)
-  if (!record || record.closed || event.senderFrame !== event.sender.mainFrame ||
+  if (!record || record.closed || !record.isOriginAllowed() || event.senderFrame !== event.sender.mainFrame ||
     !sameOrigin(event.senderFrame?.url, record.origin)) throw Error('当前标签页没有本机功能权限')
   if (!['win32', 'darwin'].includes(process.platform)) throw Error('当前系统未接入本机功能')
   return record
@@ -395,4 +380,4 @@ app.on('before-quit', event => {
   void Promise.allSettled([...active.map(record => dispose(record)), ...cleanup]).finally(() => app.quit())
 })
 
-module.exports = { prepare, parseAddress, sameOrigin, appliedPreferences, add, dispose, openPopup, trackPopup, popOut, openings, modelStore, ready: cleanedStartup }
+module.exports = { prepare, sameOrigin, add, openPopup, trackPopup, popOut, modelStore }

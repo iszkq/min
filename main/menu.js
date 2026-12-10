@@ -18,12 +18,8 @@ function buildAppMenu (options = {}) {
 
   var tabTaskActions = [
     {
-      label: '打开标签',
-      click: function (item, window) { openMxchatTab(window) }
-    },
-    {
       label: '弹出页面',
-      click: function (item, window) { popOutMxchatTab(window) }
+      click: function (item, window) { popOutCurrentPage(window) }
     },
     {
       label: '检测模型',

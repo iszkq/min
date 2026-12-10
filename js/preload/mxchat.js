@@ -1,10 +1,8 @@
-// Available only in the dedicated top-level document, with sender checks in main.
+// The browser verifies the committed top-level origin before exposing local tools.
 {
   const { contextBridge, ipcRenderer } = require('electron')
-  const prefix = '--mxchat-trusted-origin='
-  const origin = process.argv.find(arg => arg.startsWith(prefix))?.slice(prefix.length)
-
-  if (['win32', 'darwin'].includes(process.platform) && process.isMainFrame && origin === location.origin) {
+  if (['win32', 'darwin'].includes(process.platform) && process.isMainFrame &&
+    ['https:', 'http:'].includes(location.protocol) && ipcRenderer.sendSync('min:native-tools-bootstrap')) {
     contextBridge.exposeInMainWorld('mxchatMin', {
       popupControl: (id, action) => ipcRenderer.invoke('mxchat:popup-control', id, action),
       frame: {

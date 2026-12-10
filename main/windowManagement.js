@@ -28,7 +28,7 @@ const windows = {
       windows.removeWindow(window)
 
       // Quit on last window closed (ignoring secondary and hidden windows)
-      if (windows.openWindows.length === 0 && !hasFloatingMxchatViews() && process.platform !== 'darwin') {
+      if (windows.openWindows.length === 0 && !hasFloatingViews() && process.platform !== 'darwin') {
         app.quit()
       }
     })

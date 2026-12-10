@@ -195,7 +195,6 @@ const webviews = {
     ipc.send('createView', {
       existingViewId,
       id: tabId,
-      mxchatTicket: tabData.mxchatTicket,
       boundsString: JSON.stringify(webviews.getViewBounds()),
       events: webviews.events.map(e => e.event).filter((i, idx, arr) => arr.indexOf(i) === idx)
     })
@@ -436,10 +435,11 @@ webviews.bindIPC('getSettingsData', function (tabId, args) {
   }
   webviews.callAsync(tabId, 'send', ['receiveSettingsData', settings.list])
 })
-webviews.bindIPC('setSetting', function (tabId, args) {
+webviews.bindIPC('setSetting', function (tabId, args, frameId, frameURL) {
   if (!urlParser.isInternalURL(tabs.get(tabId).url)) {
     throw new Error()
   }
+  if (args[0].key === 'mxchatOrigin' && frameURL !== 'min://app/pages/settings/index.html') return
   settings.set(args[0].key, args[0].value)
 })
 
