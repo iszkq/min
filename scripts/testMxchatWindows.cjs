@@ -658,9 +658,15 @@ async function run () {
       pane.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point })
       await until('quoted video toolbar receives pointer events', () => pane.executeJavaScript('document.body.dataset.original === "opened"'))
     }
-    const previewStrip = await until('native preview controls loaded', () => localStrips(popup)[0])
+    const previewStrip = await until('native preview controls loaded for ' + dialogTitle, async () => {
+      const candidate = localStrips(popup)[0]
+      if (!candidate) return null
+      const ready = await candidate.executeJavaScript(`document.body?.dataset.mode === 'controls' &&
+        document.getElementById('close')?.getClientRects().length > 0`)
+      return ready && candidate
+    })
     await previewStrip.executeJavaScript('document.querySelector("#close").click()')
-    await until('native close', () => popup.isDestroyed())
+    await until('native close for ' + dialogTitle, () => popup.isDestroyed())
   }
   await checkAttachmentModal(text, 'Text preview', '文档预览')
   await checkAttachmentModal(figure, 'Image preview', '图片预览')

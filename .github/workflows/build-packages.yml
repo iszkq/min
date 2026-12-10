@@ -53,6 +53,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           npm run build
+          node scripts/testMinPrivacyDefaults.cjs
           npm run test:mxchat-windowing
       - name: Prepare distributable speech models and sample audio
         run: node scripts/prepareMxchatReleaseModels.cjs "$env:MXCHAT_MODEL_PACKS" "$env:MXCHAT_RELEASE_FIXTURES"

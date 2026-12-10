@@ -7,6 +7,7 @@ from pathlib import Path
 os.environ.pop('SSLKEYLOGFILE', None)
 
 with contextlib.redirect_stdout(sys.stderr):
+    import cv2
     import rapidocr
     from rapidocr import ModelType, OCRVersion, RapidOCR
     from rapidocr.utils.download_file import DownloadFile
@@ -25,6 +26,10 @@ def load_engine(model_root):
         'Global.log_level': 'error',
         'Global.use_cls': True,
         'Global.max_side_len': 3200,
+        # RapidOCR's default 'min' enlarges a narrow screenshot to a
+        # 736px short side even when the original already has usable text.
+        # Cap detection dimensions instead, without cropping the image.
+        'Det.limit_type': 'max',
         'EngineConfig.onnxruntime.intra_op_num_threads': 4,
         'EngineConfig.onnxruntime.inter_op_num_threads': 1,
         'Cls.model_path': str(library_models / 'ch_ppocr_mobile_v2.0_cls_infer.onnx'),
@@ -41,7 +46,15 @@ def load_engine(model_root):
 
 def recognize(engine, image):
     with contextlib.redirect_stdout(sys.stderr):
-        result = engine(str(image))
+        pixels = engine.load_img(str(image))
+        result = engine(pixels)
+        # Give genuinely small or faint text a bounded second chance only
+        # when the native-size pass found nothing. Do not reload the models.
+        if not result.txts:
+            height, width = pixels.shape[:2]
+            scale = min(2.0, 1920 / max(height, width))
+            if min(height, width) < 480 and scale >= 1.2:
+                result = engine(cv2.resize(pixels, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC))
     return '\n'.join(result.txts or ())
 
 
