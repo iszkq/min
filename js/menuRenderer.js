@@ -75,12 +75,27 @@ module.exports = {
       }
 
       var newTab = tabs.add({
-        url: data.url || ''
+        url: data.url || '',
+        mxchatTicket: data.mxchatTicket
       })
 
       browserUI.addTab(newTab, {
         enterEditMode: !data.url // only enter edit mode if the new tab is empty
       })
+    })
+
+    ipc.on('mxchat-close-tab', function (event, id) {
+      const task = tasks.getTaskContainingTab(id)
+      if (!task) return
+      if (task.id === tasks.getSelected().id) browserUI.closeTab(id)
+      else task.tabs.destroy(id)
+    })
+
+    ipc.on('mxchat-tab-detached', function (event, id) {
+      if (tabs.getSelected() !== id) return
+      const next = tabs.get().find(tab => tab.id !== id)
+      if (next) browserUI.switchToTab(next.id, { focusWebview: false })
+      else browserUI.addTab(undefined, { enterEditMode: false })
     })
 
     ipc.on('saveCurrentPage', async function () {
@@ -112,23 +127,6 @@ module.exports = {
           webviews.callAsync(tabs.getSelected(), 'savePage', [savePath, 'HTMLComplete'])
         }
       }
-    })
-
-    ipc.on('addPrivateTab', function () {
-      /* new tabs can't be created in modal mode */
-      if (modalMode.enabled()) {
-        return
-      }
-
-      /* new tabs can't be created in focus mode */
-      if (focusMode.enabled()) {
-        focusMode.warn()
-        return
-      }
-
-      browserUI.addTab(tabs.add({
-        private: true
-      }))
     })
 
     ipc.on('toggleTaskOverlay', function () {

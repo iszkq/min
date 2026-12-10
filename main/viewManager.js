@@ -2,12 +2,106 @@ var viewMap = {} // id: view
 var viewStateMap = {} // id: view state
 
 var temporaryPopupViews = {} // id: view
+const mxchatRuntime = require('./mxchat-runtime/session.cjs')
+const mxchatViews = new Map()
+const privateViewCounts = new Map()
+let installingMxchatModels = false
+
+async function checkMxchatModels (window) {
+  const host = window && !window.isDestroyed() ? window : windows.getCurrent()
+  if (!host || !['win32', 'darwin'].includes(process.platform) || installingMxchatModels) return
+  installingMxchatModels = true
+  try {
+    const models = mxchatRuntime.modelStore()
+    const [dictation, transcription] = await Promise.all([models.active('streaming'), models.active('sensevoice')])
+    if (host.isDestroyed()) return
+    const allInstalled = dictation && transcription
+    const detail = 'Zipformer 离线输入：' + (dictation ? '已安装' : '未安装') + '\nSenseVoice 转写：' + (transcription ? '已安装' : '未安装')
+    const result = await dialog.showMessageBox(host, {
+      type: 'info', message: 'mxchat 离线模型', detail,
+      buttons: allInstalled ? ['关闭'] : ['安装缺少的模型', '取消'], cancelId: allInstalled ? 0 : 1
+    })
+    if (allInstalled || result.response !== 0) return
+    await require('./mxchat-runtime/install-models.cjs').installModels(models)
+    if (!host.isDestroyed()) await dialog.showMessageBox(host, { type: 'info', message: '离线模型已就绪' })
+  } catch (error) {
+    if (!host.isDestroyed()) await dialog.showMessageBox(host, { type: 'warning', message: '模型安装失败', detail: error.message })
+  } finally { installingMxchatModels = false }
+}
+
+function openMxchatTab (window) {
+  const host = window && windows.getAll().includes(window) ? window : windows.getCurrent()
+  if (!host) return
+  const currentURL = viewMap[windows.getState(host).selectedView]?.webContents.getURL() || ''
+  const prefill = /^https?:\/\//i.test(currentURL) ? currentURL : (settings.get('mxchatOrigin') || '')
+  createPrompt({
+    parent: host,
+    text: '输入你信任的 mxchat 网址。此会话可使用本机工具。',
+    values: [{ id: 'mxchatUrl', placeholder: 'https://chat.example.com', value: prefill, type: 'text' }],
+    ok: '打开会话', cancel: '取消', width: 490, height: 190
+  }, async result => {
+    if (!result?.mxchatUrl || host.isDestroyed()) return
+    try {
+      const { url, origin } = mxchatRuntime.parseAddress(result.mxchatUrl)
+      await mxchatRuntime.ready
+      if (host.isDestroyed()) return
+      settings.set('mxchatOrigin', origin)
+      const ticket = require('node:crypto').randomUUID()
+      mxchatRuntime.openings.set(ticket, { host, origin })
+      const expire = setTimeout(() => mxchatRuntime.openings.delete(ticket), 30000)
+      expire.unref()
+      sendIPCToWindow(host, 'addTab', { url, mxchatTicket: ticket })
+    } catch (error) {
+      if (!host.isDestroyed()) dialog.showMessageBox(host, { type: 'warning', message: '无法打开 mxchat', detail: error.message })
+    }
+  })
+}
+
+function popOutMxchatTab (window) {
+  const host = window && windows.getAll().includes(window) ? window : windows.getCurrent()
+  if (!host) return
+  const id = windows.getState(host).selectedView
+  const record = mxchatViews.get(id)
+  if (!record) {
+    dialog.showMessageBox(host, { type: 'info', message: '请先打开 mxchat 专用标签', detail: '在 Min 菜单选择「打开 mxchat 专用标签」，然后输入网址。' })
+    return
+  }
+  try {
+    mxchatRuntime.popOut(record, host, () => {
+      if (!mxchatViews.has(id)) return
+      destroyView(id)
+      if (!host.isDestroyed()) sendIPCToWindow(host, 'mxchat-close-tab', id)
+      if (!windows.getAll().length && !hasFloatingMxchatViews() && process.platform !== 'darwin') app.quit()
+    })
+    windows.getState(host).selectedView = null
+    sendIPCToWindow(host, 'mxchat-tab-detached', id)
+  } catch (error) {
+    dialog.showMessageBox(host, { type: 'warning', message: '无法弹出 mxchat', detail: error.message })
+  }
+}
 
 // rate limit on "open in app" requests
 var globalLaunchRequests = 0
 
 function createWebContentsView (preferences, contents) {
+  if (!contents && preferences.partition) {
+    const isolated = session.fromPartition(preferences.partition)
+    preferences = { ...preferences, session: isolated }
+    delete preferences.partition
+  }
   const view = new WebContentsView({ webPreferences: preferences, ...(contents ? { webContents: contents } : {}) })
+  const browsingSession = view.webContents.session
+  if (!browsingSession.isPersistent()) {
+    privateViewCounts.set(browsingSession, (privateViewCounts.get(browsingSession) || 0) + 1)
+    view.webContents.once('destroyed', () => {
+      const remaining = privateViewCounts.get(browsingSession) - 1
+      if (remaining) privateViewCounts.set(browsingSession, remaining)
+      else {
+        privateViewCounts.delete(browsingSession)
+        void clearPrivateBrowsingSession(browsingSession)
+      }
+    })
+  }
   view.webContents.on('will-frame-navigate', function (event) {
     if (event.url?.startsWith('min:')) {
       event.preventDefault()
@@ -15,6 +109,55 @@ function createWebContentsView (preferences, contents) {
     }
   })
   return view
+}
+
+async function clearPrivateBrowsingSession (browsingSession) {
+  await browsingSession.closeAllConnections().catch(() => {})
+  await Promise.allSettled([browsingSession.clearData(), browsingSession.clearCache(), browsingSession.clearAuthCache(), browsingSession.clearHostResolverCache()])
+}
+
+function bindTabSiteIcon (view, tabId) {
+  const contents = view.webContents
+  let loading
+  function send (data) {
+    const host = getWindowFromViewContents(contents)
+    if (host) sendIPCToWindow(host, 'view-event', { tabId, event: 'tab-site-icon', args: [data] })
+  }
+
+  contents.on('did-start-navigation', (event, _url, inPage, isMainFrame) => {
+    if (!(event.isMainFrame ?? isMainFrame) || (event.isSameDocument ?? inPage)) return
+    loading?.abort()
+    send(null)
+  })
+  contents.once('destroyed', () => loading?.abort())
+  contents.on('page-favicon-updated', async (_event, urls) => {
+    loading?.abort()
+    const request = new AbortController()
+    loading = request
+    const page = URL.parse(contents.getURL())
+    const icon = URL.parse(urls[0] || '')
+    if (!page || !icon || !['http:', 'https:'].includes(page.protocol) ||
+      icon.username || icon.password || (icon.origin !== page.origin && icon.protocol !== 'https:')) return
+    try {
+      const response = await contents.session.fetch(icon.href, {
+        credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'error',
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)])
+      })
+      const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+      if (!response.ok || !/^image\/(png|svg\+xml|gif|webp|jpe?g|x-icon|vnd\.microsoft\.icon)$/.test(type) || !response.body) {
+        await response.body?.cancel()
+        return
+      }
+      const chunks = []
+      let size = 0
+      for await (const chunk of response.body) {
+        size += chunk.length
+        if (size > 128 * 1024) return
+        chunks.push(chunk)
+      }
+      if (!request.signal.aborted && size) send(`data:${type};base64,${Buffer.concat(chunks).toString('base64')}`)
+    } catch { /* The default icon remains visible if the site icon cannot be loaded. */ }
+  })
 }
 
 function getDefaultViewWebPreferences () {
@@ -30,7 +173,6 @@ function getDefaultViewWebPreferences () {
       sandbox: true,
       enableRemoteModule: false,
       allowPopups: false,
-      // partition: partition || 'persist:webcontent',
       enableWebSQL: false,
       autoplayPolicy: (settings.get('enableAutoplay') ? 'no-user-gesture-required' : 'user-gesture-required'),
       // match Chrome's default for anti-fingerprinting purposes (Electron defaults to 0)
@@ -40,12 +182,14 @@ function getDefaultViewWebPreferences () {
   )
 }
 
-function createView (existingViewId, id, webPreferences, boundsString, events) {
+function createView (existingViewId, id, boundsString, events, mxchatRecord, javascript) {
   if (viewStateMap[id]) {
     console.warn("Creating duplicate view")
   }
 
-  const viewPrefs = Object.assign({}, getDefaultViewWebPreferences(), webPreferences)
+  const viewPrefs = Object.assign(getDefaultViewWebPreferences(), {
+    partition: 'private-tab-' + require('node:crypto').randomUUID()
+  }, javascript === undefined ? null : { javascript }, mxchatRecord && mxchatRuntime.appliedPreferences(mxchatRecord))
 
   viewStateMap[id] = {
     loadedInitialURL: false,
@@ -63,6 +207,13 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
   } else {
     view = createWebContentsView(viewPrefs)
   }
+
+  if (mxchatRecord) {
+    mxchatViews.set(id, mxchatRecord)
+    mxchatRuntime.add(mxchatRecord, view, mxchatRecord.host, checkMxchatModels)
+  }
+
+  bindTabSiteIcon(view, id)
 
   events.forEach(function (event) {
     view.webContents.on(event, function (e) {
@@ -89,6 +240,7 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
   })
 
   view.webContents.setWindowOpenHandler(function (details) {
+    if (mxchatRecord) return mxchatRuntime.openPopup(mxchatRecord, details, openOrdinaryTab)
     if (details.url && !filterPopups(details.url)) {
       return {
         action: 'deny'
@@ -117,6 +269,7 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
 
     return {
       action: 'allow',
+      overrideBrowserWindowOptions: { webPreferences: { session: view.webContents.session } },
       createWindow: function (options) {
         const view = createWebContentsView(getDefaultViewWebPreferences(), options.webContents)
 
@@ -135,6 +288,23 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
       }
     }
   })
+
+  function openOrdinaryTab (url) {
+    if (!/^https?:\/\//i.test(url || '')) return
+    const host = mxchatRecord?.host
+    sendIPCToWindow(host && !host.isDestroyed() ? host : windows.getCurrent(), 'addTab', { url })
+  }
+
+  if (mxchatRecord) {
+    function enforceOrigin (event) {
+      if (mxchatRuntime.sameOrigin(event.url, mxchatRecord.origin)) return
+      event.preventDefault()
+      openOrdinaryTab(event.url)
+    }
+    view.webContents.on('will-navigate', enforceOrigin)
+    view.webContents.on('will-redirect', event => { if (event.isMainFrame) enforceOrigin(event) })
+    view.webContents.on('did-create-window', (child, details) => mxchatRuntime.trackPopup(mxchatRecord, child, details, openOrdinaryTab))
+  }
 
   view.webContents.on('ipc-message', function (e, channel, data) {
     var senderURL
@@ -227,13 +397,13 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
   view.webContents.on('did-start-navigation', function (event) {
     if (event.isMainFrame && !event.isSameDocument) {
       const hasJS = viewStateMap[id].hasJS
-      const shouldHaveJS = (!(settings.get('filtering')?.contentTypes?.includes('script'))) || event.url.startsWith('min://')
+      const shouldHaveJS = Boolean(mxchatRecord) || (!(settings.get('filtering')?.contentTypes?.includes('script'))) || event.url.startsWith('min://')
       if (hasJS !== shouldHaveJS) {
         setTimeout(function () {
           view.webContents.stop()
           const currentWindow = getWindowFromViewContents(view.webContents)
           destroyView(id)
-          const newView = createView(existingViewId, id, Object.assign({}, webPreferences, { javascript: shouldHaveJS }), boundsString, events)
+          createView(null, id, boundsString, events, undefined, shouldHaveJS)
           loadURLInView(id, event.url, currentWindow)
 
           if (currentWindow) {
@@ -257,13 +427,19 @@ function destroyView (id) {
     return
   }
 
+  const record = mxchatViews.get(id)
+  mxchatViews.delete(id)
+  if (record?.floating && !record.floating.isDestroyed()) {
+    record.floating.destroy()
+  }
+
   windows.getAll().forEach(function (window) {
     if (windows.getState(window).selectedView === id) {
       window.getContentView().removeChildView(viewMap[id])
       windows.getState(window).selectedView = null
     }
   })
-  viewMap[id].webContents.destroy()
+  if (!viewMap[id].webContents.isDestroyed()) viewMap[id].webContents.close({ waitForBeforeUnload: false })
 
   delete viewMap[id]
   delete viewStateMap[id]
@@ -275,12 +451,29 @@ function destroyAllViews () {
   }
 }
 
+function hasFloatingMxchatViews () {
+  return [...mxchatViews.values()].some(record => record.floating && !record.floating.isDestroyed())
+}
+
+function destroyBrowserViews () {
+  for (const id in viewMap) {
+    const floating = mxchatViews.get(id)?.floating
+    if (!floating || floating.isDestroyed()) destroyView(id)
+  }
+}
+
 function setView (id, senderContents) {
   const win = windows.windowFromContents(senderContents).win
+  const record = mxchatViews.get(id)
+  if (record?.floating && !record.floating.isDestroyed()) {
+    record.floating.focus()
+    return
+  }
+  if (record) record.host = win
 
   // changing views can cause flickering, so we only want to call it if the view is actually changing
   // see https://github.com/minbrowser/min/issues/1966
-  if (windows.getState(win).selectedView !== viewMap[id]) {
+  if (windows.getState(win).selectedView !== id) {
     //remove all prior views
     win.getContentView().children.slice(1).forEach(child => win.getContentView().removeChildView(child))
     if (viewStateMap[id].loadedInitialURL) {
@@ -293,7 +486,7 @@ function setView (id, senderContents) {
 }
 
 function setBounds (id, bounds) {
-  if (viewMap[id]) {
+  if (viewMap[id] && !mxchatViews.get(id)?.floating) {
     viewMap[id].setBounds(bounds)
   }
 }
@@ -336,11 +529,24 @@ function getTabIDFromWebContents (contents) {
 
 function getWindowFromViewContents (webContents) {
   const viewId = Object.keys(viewMap).find(id => viewMap[id].webContents === webContents)
+  const host = mxchatViews.get(viewId)?.host
+  if (host && !host.isDestroyed()) return host
   return windows.getAll().find(win => windows.getState(win).selectedView === viewId)
 }
 
 ipc.on('createView', function (e, args) {
-  createView(args.existingViewId, args.id, args.webPreferences, args.boundsString, args.events)
+  const owner = windows.windowFromContents(e.sender)?.win
+  if (!owner) return
+  let record
+  if (args.mxchatTicket) {
+    const opening = mxchatRuntime.openings.get(args.mxchatTicket)
+    if (opening?.host === owner) {
+      mxchatRuntime.openings.delete(args.mxchatTicket)
+      record = mxchatRuntime.prepare(opening.origin)
+      record.host = owner
+    }
+  }
+  createView(record ? null : args.existingViewId, args.id, args.boundsString, args.events, record)
 })
 
 ipc.on('destroyView', function (e, id) {
@@ -375,18 +581,26 @@ ipc.on('hideCurrentView', function (e) {
 })
 
 function loadURLInView (id, url, win) {
+  if (!viewMap[id]) return
+  const record = mxchatViews.get(id)
+  if (record && !mxchatRuntime.sameOrigin(url, record.origin)) {
+    if (/^https?:\/\//i.test(url) && win) sendIPCToWindow(win, 'addTab', { url })
+    return
+  }
   // wait until the first URL is loaded to set the background color so that new tabs can use a custom background
   if (!viewStateMap[id].loadedInitialURL) {
     // Give the site a chance to display something before setting the background, in case it has its own dark theme
     viewMap[id].webContents.once('dom-ready', function() {
-      viewMap[id].setBackgroundColor('#fff')
+      viewMap[id]?.setBackgroundColor('#fff')
     })
     // If the view has no URL, it won't be attached yet
     if (win && id === windows.getState(win).selectedView) {
       win.getContentView().addChildView(viewMap[id])
     }
   }
-  viewMap[id].webContents.loadURL(url)
+  viewMap[id].webContents.loadURL(url).catch(error => {
+    if (error.code !== 'ERR_ABORTED') console.warn('Navigation failed:', error.message)
+  })
   viewStateMap[id].loadedInitialURL = true
 }
 

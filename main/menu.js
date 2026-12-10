@@ -18,21 +18,25 @@ function buildAppMenu (options = {}) {
 
   var tabTaskActions = [
     {
+      label: '打开 mxchat 专用标签…',
+      click: function (item, window) { openMxchatTab(window) }
+    },
+    {
+      label: '弹出当前 mxchat 页面',
+      click: function (item, window) { popOutMxchatTab(window) }
+    },
+    {
+      label: '检测 mxchat 离线模型…',
+      click: function (item, window) { checkMxchatModels(window) }
+    },
+    { type: 'separator' },
+    {
       label: l('appMenuNewTab'),
       accelerator: getFormattedKeyMapEntry('addTab'),
       click: function (item, window, event) {
         // keyboard shortcuts for these items are handled in the renderer
         if (!event.triggeredByAccelerator) {
           sendIPCToWindow(window, 'addTab')
-        }
-      }
-    },
-    {
-      label: l('appMenuNewPrivateTab'),
-      accelerator: getFormattedKeyMapEntry('addPrivateTab'),
-      click: function (item, window, event) {
-        if (!event.triggeredByAccelerator) {
-          sendIPCToWindow(window, 'addPrivateTab')
         }
       }
     },
@@ -477,12 +481,6 @@ function createDockMenu () {
         label: l('appMenuNewTab'),
         click: function (item, window) {
           sendIPCToWindow(window, 'addTab')
-        }
-      },
-      {
-        label: l('appMenuNewPrivateTab'),
-        click: function (item, window) {
-          sendIPCToWindow(window, 'addPrivateTab')
         }
       },
       {

@@ -61,16 +61,9 @@ const tabContextMenu = {
 
     tabMenu[0].push( {
       label: l('tabMenuReload'),
-      click: function () {
-        if (tabs.get(tabId).url.startsWith(webviews.internalPages.error)) {
-          // reload the original page rather than show the error page again
-          webviews.update(tabId, new URL(tabs.get(tabId).url).searchParams.get('url'))
-        } else {
-          // this can't be an error page, use the normal reload method
-          webviews.callAsync(tabId, 'reload')
-        }
-      }
+      click: () => webviews.reloadTab(tabId)
     })
+    tabMenu[0].push({ label: l('appMenuClose'), click: () => browserUI.closeTab(tabId) })
 
     remoteMenu.open(tabMenu)
   },

@@ -39,7 +39,8 @@ function addTab (tabId = tabs.add(), options = {}) {
   * The current tab is empty, and the new tab has a URL
   */
 
-  if (!options.openInBackground && !tabs.get(tabs.getSelected()).url && ((!tabs.get(tabs.getSelected()).private && tabs.get(tabId).private) || tabs.get(tabId).url)) {
+  const current = tabs.get(tabs.getSelected())
+  if (!options.openInBackground && current && !current.private && !current.url && (tabs.get(tabId).private || tabs.get(tabId).url)) {
     destroyTab(tabs.getSelected())
   }
 

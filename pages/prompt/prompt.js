@@ -40,6 +40,7 @@ window.addEventListener('load', function () {
       input.type = value.type
       input.placeholder = value.placeholder
       input.id = value.id
+      input.value = value.value || ''
       inputContainer.appendChild(input)
 
       if (index === 0) {

@@ -9,8 +9,7 @@ const colorExtractorContext = colorExtractorCanvas.getContext('2d')
 const textColorNN = require('ext/textColor/textColor.js')
 
 const defaultColors = {
-  private: ['rgb(58, 44, 99)', 'white'],
-  lightMode: ['rgb(255, 255, 255)', 'black'],
+  lightMode: ['rgb(241, 243, 244)', 'rgb(48, 52, 59)'],
   darkMode: ['rgb(33, 37, 43)', 'white']
 }
 
@@ -287,12 +286,7 @@ const tabColor = {
   updateColors: function () {
     const tab = tabs.get(tabs.getSelected())
 
-    // private tabs have their own color scheme
-    if (tab.private) {
-      return setColor(defaultColors.private[0], defaultColors.private[1])
-    }
-
-    if (tabColor.useSiteTheme) {
+    if (tabColor.useSiteTheme && !tab.private) {
       // use the theme color
       if (tab.themeColor && tab.themeColor.color) {
         return setColor(tab.themeColor.color, tab.themeColor.textColor, tab.themeColor.isLowContrast)

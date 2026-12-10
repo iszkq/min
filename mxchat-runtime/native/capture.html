@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'none'"><title>截图</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="capture.css"></head>
+<body>
+  <img id="screen" alt="屏幕截图"><div id="shade"></div>
+  <div id="magnifier" hidden><canvas width="120" height="88"></canvas><span></span></div>
+  <button id="next-display" type="button" hidden>切换显示器 (Tab)</button>
+  <div id="selection" hidden tabindex="0" aria-label="截图选区，方向键移动，Shift 加方向键调整大小"><canvas id="markup"></canvas><span id="dimensions"></span></div>
+  <div id="annotation-selection" hidden aria-hidden="true"></div>
+  <div id="crop-selection" hidden><footer><button id="cancel-crop" aria-label="取消裁剪">×</button><button id="apply-crop" aria-label="确认裁剪">✓</button></footer></div>
+  <div id="hint" role="status">拖动选择区域 · Ctrl+C 复制 · Enter 完成 · Esc 取消</div>
+  <section id="controls" hidden aria-label="截图编辑器">
+    <div id="toolbar" role="toolbar" aria-label="截图工具"></div>
+    <div id="options" hidden>
+      <div id="stroke-widths" role="group" aria-label="标注粗细"></div><i class="tool-divider"></i>
+      <div id="font-sizes" hidden role="group" aria-label="文字大小"></div>
+      <div id="palette" role="group" aria-label="标注颜色"></div>
+      <label id="fill-option"><input id="fill" type="checkbox">填充</label>
+      <span id="option-hint"></span>
+    </div>
+    <div id="long-options" hidden><span id="long-count"></span><label>重叠 <input id="overlap" type="number" min="0" value="0" aria-label="长截图重叠像素"> px</label><button id="append">追加一屏（3 秒后）</button><button id="remove-strip">移除末屏</button><span>隐藏截图层后，请滚动原页面</span></div>
+  </section>
+  <section id="emoji-panel" hidden role="dialog" aria-label="截图表情"><div id="emoji-scroll"><section id="emoji-recent"><h3>最近使用</h3><div class="capture-emoji-grid" id="recent-emojis"></div></section><h3 id="emoji-heading">所有表情</h3><div class="capture-emoji-grid" id="all-emojis"></div><input type="file" id="stamp-import" hidden accept="image/png,image/jpeg,image/webp,image/gif"></div><footer id="emoji-categories" role="tablist" aria-label="截图表情分类"></footer></section>
+  <section id="long-preview" hidden aria-label="长截图预览"><div id="long-size" aria-label="当前长图像素尺寸"></div><label id="long-manual-settings" hidden>重叠 <input id="long-manual-overlap" type="number" min="0" value="0" aria-label="手动长截图重叠像素"><button id="long-manual-append" type="button">3 秒后追加</button></label><div id="long-scroll" tabindex="0" aria-label="浏览长图预览"><canvas id="long-image" role="img" aria-label="拼接截图实时预览"></canvas></div></section>
+  <section id="long-toolbar" hidden aria-label="长截图工具"><button id="edit-long" aria-label="编辑长截图">编辑</button><button id="save-long" aria-label="保存长截图">保存</button><button id="manual-long" hidden aria-label="手动追加长截图">追加</button><button id="cancel-long" aria-label="取消长截图">取消</button><button id="finish-long" aria-label="完成长截图">完成</button></section>
+  <textarea id="text-editor" hidden aria-label="输入截图标注文字" placeholder="输入文字，Ctrl+Enter 确认"></textarea>
+  <dialog id="ocr-dialog" aria-label="识别文字"><header>识别文字<button id="close-ocr" aria-label="关闭识别文字">×</button></header><textarea id="ocr-text" aria-label="识别结果"></textarea><footer><button id="copy-text">复制文字</button><button id="translate-text">在浏览器翻译</button></footer></dialog>
+  <script src="capture-emoji.js"></script><script src="capture-stitch.js"></script><script src="capture-motion-core.js"></script><script src="capture-motion-client.js"></script><script src="capture-reference-icons.js"></script><script src="capture.js"></script>
+</body></html>

@@ -16,28 +16,13 @@ const sessionRestore = {
       return
     }
 
-    var stateString = JSON.stringify(tasks.getStringifyableState())
+    const state = tasks.getStringifyableState()
+    state.tasks = state.tasks.map(({ tabHistory, ...task }) => ({ ...task, tabs: [] }))
+    var stateString = JSON.stringify(state)
     var data = {
       version: 2,
-      state: JSON.parse(stateString),
+      state,
       saveTime: Date.now()
-    }
-
-    // save all tabs that aren't private
-
-    for (var i = 0; i < data.state.tasks.length; i++) {
-      data.state.tasks[i].tabs = data.state.tasks[i].tabs.filter(function (tab) {
-        return !tab.private
-      })
-    }
-
-    //if startupTabOption is "open a new blank task", don't save any tabs in the current task
-    if (settings.get('startupTabOption') === 3) {
-      for (var i = 0; i < data.state.tasks.length; i++) {
-        if (tasks.get(data.state.tasks[i].id).selectedInWindow) { //need to re-fetch the task because temporary properties have been removed
-          data.state.tasks[i].tabs = []
-        }
-      }
     }
 
     if (forceSave === true || stateString !== sessionRestore.previousState) {
@@ -80,16 +65,10 @@ const sessionRestore = {
     */
 
     try {
-      // first run, show the tour
+      // Start with a private blank tab.
       if (!savedStringData) {
-        tasks.setSelected(tasks.add()) // create a new task
-
-        var newTab = tasks.getSelected().tabs.add({
-            url: 'https://minbrowser.github.io/min/tour'
-        })
-        browserUI.addTab(newTab, {
-         enterEditMode: false
-        })
+        tasks.setSelected(tasks.add())
+        browserUI.addTab(tasks.getSelected().tabs.add())
         return
       }
 
@@ -107,14 +86,8 @@ const sessionRestore = {
 
       data.state.tasks.forEach(function (task) {
         // restore the task item
-        tasks.add(task)
-
-        /*
-        If the task contained only private tabs, none of the tabs will be contained in the session restore data, but tasks must always have at least 1 tab, so create a new empty tab if the task doesn't have any.
-        */
-        if (task.tabs.length === 0) {
-          tasks.get(task.id).tabs.add()
-        }
+        const id = tasks.add({ ...task, tabs: [], tabHistory: undefined })
+        tasks.get(id).tabs.add()
       })
 
       var mostRecentTasks = tasks.slice().sort((a, b) => {
@@ -193,7 +166,6 @@ const sessionRestore = {
   },
   syncWithWindow: function () {
     const data = ipc.sendSync('request-tab-state')
-    console.log('got from window', data)
 
     data.tasks.forEach(function (task) {
       // restore the task item

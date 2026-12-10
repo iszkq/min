@@ -22,6 +22,15 @@ const {
   ClipboardItem
 } = electron
 
+const isDevelopmentMode = process.argv.some(arg => arg === '--development-mode')
+const testProfile = isDevelopmentMode && process.env.MXCHAT_MIN_DEV_PROFILE
+if (testProfile && path.isAbsolute(testProfile)) {
+  fs.mkdirSync(testProfile, { recursive: true })
+  app.setPath('userData', testProfile)
+} else if (isDevelopmentMode) {
+  app.setPath('userData', app.getPath('userData') + '-development')
+}
+
 crashReporter.start({
   submitURL: 'https://minbrowser.org/',
   uploadToServer: false,
@@ -35,7 +44,6 @@ if (process.argv.some(arg => arg === '-v' || arg === '--version')) {
 }
 
 let isInstallerRunning = false
-const isDevelopmentMode = process.argv.some(arg => arg === '--development-mode')
 const isDebuggingEnabled = process.argv.some(arg => arg === '--debug-browser')
 
 function clamp (n, min, max) {
@@ -59,10 +67,6 @@ if (process.platform === 'win32') {
   })()
 }
 
-if (isDevelopmentMode) {
-  app.setPath('userData', app.getPath('userData') + '-development')
-}
-
 // workaround for flicker when focusing app (https://github.com/electron/electron/issues/17942)
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows', 'true')
 
@@ -70,9 +74,7 @@ var userDataPath = app.getPath('userData')
 
 settings.initialize(userDataPath)
 
-if (settings.get('userSelectedLanguage')) {
-  app.commandLine.appendSwitch('lang', settings.get('userSelectedLanguage'))
-}
+app.commandLine.appendSwitch('lang', settings.get('userSelectedLanguage') || 'zh-CN')
 
 const browserPage = 'min://app/index.html'
 

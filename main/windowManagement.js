@@ -28,7 +28,7 @@ const windows = {
       windows.removeWindow(window)
 
       // Quit on last window closed (ignoring secondary and hidden windows)
-      if (windows.openWindows.length === 0 && process.platform !== 'darwin') {
+      if (windows.openWindows.length === 0 && !hasFloatingMxchatViews() && process.platform !== 'darwin') {
         app.quit()
       }
     })
@@ -40,7 +40,7 @@ const windows = {
 
     //unload WebContentsViews when all windows are closed
     if (windows.openWindows.length === 0) {
-      destroyAllViews()
+      destroyBrowserViews()
     }
   },
   getCurrent: function () {

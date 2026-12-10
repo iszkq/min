@@ -80,20 +80,20 @@ body.linux #menu-button {
 
 /* tab layout */
 
-#navbar #tabs {
+#navbar #address-area {
   display: flex;
   flex: 1;
   position: relative;
   overflow: hidden;
 }
-#tabs #tabs-inner {
+#tab-sidebar #tabs-inner {
   display: flex;
   flex: 1;
   overflow-x: auto;
   overflow-y: hidden;
 }
 
-#tabs #tabs-inner.disable-scroll {
+#tab-sidebar #tabs-inner.disable-scroll {
   overflow-x: hidden;
 }
 
@@ -148,11 +148,11 @@ body.linux #menu-button {
   display: none;
 }
 
-#navbar.show-dividers .tab-item:not(:last-child) {
-  border-right: 1px solid rgba(0, 0, 0, 0.15);
+#navbar.show-dividers ~ #tab-sidebar .tab-item:not(:last-child) {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.15);
 }
-.dark-theme #navbar.show-dividers .tab-item:not(:last-child) {
-  border-right-color: rgba(255, 255, 255, 0.4);
+.dark-theme #navbar.show-dividers ~ #tab-sidebar .tab-item:not(:last-child) {
+  border-bottom-color: rgba(255, 255, 255, 0.4);
 }
 
 #navbar.show-dividers:before {

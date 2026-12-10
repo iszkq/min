@@ -4,6 +4,7 @@ const fs = require('fs')
 const outFile = path.resolve(__dirname, '../dist/bundle.css')
 
 const modules = [
+  'mxchat-runtime/native/tokens.css',
   'css/base.css',
   'css/windowControls.css',
   'css/modal.css',
@@ -20,7 +21,8 @@ const modules = [
   'css/passwordManager.css',
   'css/passwordCapture.css',
   'css/passwordViewer.css',
-  'node_modules/dragula/dist/dragula.min.css'
+  'node_modules/dragula/dist/dragula.min.css',
+  'css/mxchatChrome.css'
 ]
 
 function buildBrowserStyles () {

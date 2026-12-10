@@ -4,6 +4,7 @@ const Arch = builder.Arch
 
 const { flipFuses, FuseVersion, FuseV1Options } = require('@electron/fuses')
 const path = require('path')
+const fs = require('node:fs/promises')
 
 function toPath (platform, arch) {
   if (platform == 'win32') {
@@ -59,6 +60,12 @@ module.exports = function (platform, extraOptions) {
       version: FuseVersion.V1,
       [FuseV1Options.GrantFileProtocolExtraPrivileges]: false
     })
+    if (context.electronPlatformName === 'darwin' && extraOptions.ocrBundle) {
+      await fs.cp(extraOptions.ocrBundle, path.join(electronBinaryPath, 'Contents', 'Resources', 'mxchat-ocr'), {
+        recursive: true,
+        verbatimSymlinks: true
+      })
+    }
   }
 
   const options = {
@@ -101,7 +108,9 @@ module.exports = function (platform, extraOptions) {
       icon: 'icons/icon.icns',
       target: 'dir',
       darkModeSupport: true,
+      ...(extraOptions.macIdentity !== undefined && { identity: extraOptions.macIdentity }),
       extendInfo: {
+        NSMicrophoneUsageDescription: '用于 mxchat 在本机将麦克风语音转换成文字。',
         NSHumanReadableCopyright: null,
         CFBundleDocumentTypes: [
           {
@@ -135,6 +144,10 @@ module.exports = function (platform, extraOptions) {
       }
     ],
     asar: false,
+    extraResources: [
+      ...(extraOptions.modelBundle ? [{ from: extraOptions.modelBundle, to: 'mxchat-models' }] : []),
+      ...(platform !== 'mac' && extraOptions.ocrBundle ? [{ from: extraOptions.ocrBundle, to: 'mxchat-ocr' }] : [])
+    ],
     afterPack: afterPack,
     publish: null,
     /*

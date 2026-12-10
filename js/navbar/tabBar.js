@@ -1,7 +1,6 @@
 const EventEmitter = require('events')
 
 const webviews = require('webviews.js')
-const focusMode = require('focusMode.js')
 const readerView = require('readerView.js')
 const tabAudio = require('tabAudio.js')
 const dragula = require('dragula')
@@ -11,12 +10,11 @@ const urlParser = require('util/urlParser.js')
 const tabEditor = require('navbar/tabEditor.js')
 const progressBar = require('navbar/progressBar.js')
 const permissionRequests = require('navbar/permissionRequests.js')
-
-var lastTabDeletion = 0 // TODO get rid of this
+const siteIcons = new Map()
 
 const tabBar = {
   navBar: document.getElementById('navbar'),
-  container: document.getElementById('tabs'),
+  container: document.getElementById('tab-sidebar'),
   containerInner: document.getElementById('tabs-inner'),
   tabElementMap: {}, // tabId: tab element
   events: new EventEmitter(),
@@ -38,9 +36,10 @@ const tabBar = {
     var el = tabBar.getTab(tabId)
     el.classList.add('active')
     el.setAttribute('aria-selected', 'true')
+    tabEditor.updateAddress(tabId)
 
     requestAnimationFrame(function () {
-      el.scrollIntoView()
+      el.scrollIntoView({ block: 'nearest' })
     })
   },
   createTab: function (data) {
@@ -48,6 +47,19 @@ const tabBar = {
     tabEl.className = 'tab-item'
     tabEl.setAttribute('data-tab', data.id)
     tabEl.setAttribute('role', 'tab')
+    tabEl.tabIndex = 0
+
+    const siteIcon = document.createElement('span')
+    siteIcon.className = 'tab-site-icon i carbon:globe'
+    siteIcon.setAttribute('aria-hidden', 'true')
+    const favicon = document.createElement('img')
+    favicon.alt = ''
+    favicon.hidden = true
+    favicon.addEventListener('load', () => { favicon.hidden = false })
+    favicon.addEventListener('error', () => { favicon.hidden = true })
+    if (siteIcons.has(data.id)) favicon.src = siteIcons.get(data.id)
+    siteIcon.appendChild(favicon)
+    tabEl.appendChild(siteIcon)
 
     tabEl.appendChild(readerView.getButton(data.id))
     tabEl.appendChild(tabAudio.getButton(data.id))
@@ -66,6 +78,7 @@ const tabBar = {
 
     var closeTabButton = document.createElement('button')
     closeTabButton.className = 'tab-icon tab-close-button i carbon:close'
+    closeTabButton.setAttribute('aria-label', l('appMenuClose'))
 
     closeTabButton.addEventListener('click', function (e) {
       tabBar.events.emit('tab-closed', data.id)
@@ -95,40 +108,17 @@ const tabBar = {
 
     tabEl.appendChild(titleContainer)
 
-    // click to enter edit mode or switch to a tab
-    tabEl.addEventListener('click', function (e) {
-      if (tabs.getSelected() !== data.id) { // else switch to tab if it isn't focused
+    tabEl.addEventListener('click', () => tabBar.events.emit('tab-selected', data.id))
+    tabEl.addEventListener('keydown', event => {
+      if (event.target === tabEl && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault()
         tabBar.events.emit('tab-selected', data.id)
-      } else { // the tab is focused, edit tab instead
-        tabEditor.show(data.id)
       }
     })
 
     tabEl.addEventListener('auxclick', function (e) {
       if (e.which === 2) { // if mouse middle click -> close tab
         tabBar.events.emit('tab-closed', data.id)
-      }
-    })
-
-    tabEl.addEventListener('wheel', function (e) {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
-        // https://github.com/minbrowser/min/issues/698
-        return
-      }
-      if (e.deltaY > 65 && e.deltaX < 10 && Date.now() - lastTabDeletion > 900) { // swipe up to delete tabs
-        lastTabDeletion = Date.now()
-
-        /* tab deletion is disabled in focus mode */
-        if (focusMode.enabled()) {
-          focusMode.warn()
-          return
-        }
-
-        this.style.transform = 'translateY(-100%)'
-
-        setTimeout(function () {
-          tabBar.events.emit('tab-closed', data.id)
-        }, 150) // wait until the animation has completed
       }
     })
 
@@ -160,6 +150,7 @@ const tabBar = {
     if (tabData.private) {
       tabEl.title += ' (' + l('privateTab') + ')'
     }
+    tabEl.setAttribute('aria-label', tabEl.title)
 
     var tabUrl = urlParser.getDomain(tabData.url)
     if (tabUrl.startsWith('www.') && tabUrl.split('.').length > 2) {
@@ -167,6 +158,7 @@ const tabBar = {
     }
 
     tabEl.querySelector('.url-element').textContent = tabUrl
+    if (tabs.getSelected() === tabId) tabEditor.updateAddress(tabId)
 
     if (tabUrl && !urlParser.isInternalURL(tabData.url)) {
       tabEl.classList.add('has-url')
@@ -239,8 +231,8 @@ const tabBar = {
   },
   initializeTabDragging: function () {
     tabBar.dragulaInstance = dragula([document.getElementById('tabs-inner')], {
-      direction: 'horizontal',
-      slideFactorX: 25
+      direction: 'vertical',
+      slideFactorY: 8
     })
 
     tabBar.dragulaInstance.on('drop', function (el, target, source, sibling) {
@@ -263,7 +255,7 @@ const tabBar = {
     })
   },
   handleSizeChange: function () {
-    if (window.innerWidth / tabBar.containerInner.childNodes.length < 190) {
+    if (tabBar.container.offsetWidth < 176) {
       tabBar.container.classList.add('compact-tabs')
     } else {
       tabBar.container.classList.remove('compact-tabs')
@@ -272,6 +264,32 @@ const tabBar = {
 }
 
 window.addEventListener('resize', tabBar.handleSizeChange)
+
+const sidebarToggle = document.getElementById('toggle-tab-sidebar')
+sidebarToggle.addEventListener('click', () => {
+  settings.set('collapseTabSidebar', !document.body.classList.contains('tab-sidebar-collapsed'))
+})
+settings.listen('collapseTabSidebar', value => {
+  const collapsed = value === true
+  document.body.classList.toggle('tab-sidebar-collapsed', collapsed)
+  sidebarToggle.setAttribute('aria-expanded', String(!collapsed))
+  sidebarToggle.dataset.label = collapsed ? 'expandTabSidebar' : 'collapseTabSidebar'
+  sidebarToggle.title = l(sidebarToggle.dataset.label)
+  sidebarToggle.setAttribute('aria-label', sidebarToggle.title)
+  tabBar.handleSizeChange()
+  if (webviews.selectedId) webviews.resize()
+})
+
+webviews.bindEvent('tab-site-icon', (tabId, data) => {
+  if (data) siteIcons.set(tabId, data)
+  else siteIcons.delete(tabId)
+  const icon = tabBar.getTab(tabId)?.querySelector('.tab-site-icon img')
+  if (!icon) return
+  icon.hidden = true
+  if (data) icon.src = data
+  else icon.removeAttribute('src')
+})
+tasks.on('tab-destroyed', tabId => { siteIcons.delete(tabId) })
 
 settings.listen('showDividerBetweenTabs', function (dividerPreference) {
   tabBar.handleDividerPreference(dividerPreference)

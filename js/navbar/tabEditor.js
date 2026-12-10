@@ -9,6 +9,7 @@ var contentBlockingToggle = require('navbar/contentBlockingToggle.js')
 const tabEditor = {
   container: document.getElementById('tab-editor'),
   input: document.getElementById('tab-editor-input'),
+  address: document.getElementById('current-address'),
   star: null,
   isShown: false,
   show: function (tabId, editingValue, showSearchbar) {
@@ -50,25 +51,12 @@ const tabEditor = {
       }
     }
 
-    /* animation */
-    if (tabs.count() > 1) {
-      requestAnimationFrame(function () {
-        var item = document.querySelector(`.tab-item[data-tab="${tabId}"]`)
-        var originCoordinates = item.getBoundingClientRect()
-
-        var finalCoordinates = document.querySelector('#tabs').getBoundingClientRect()
-
-        var translateX = Math.min(Math.round(originCoordinates.x - finalCoordinates.x) * 0.45, window.innerWidth)
-
-        tabEditor.container.style.opacity = 0
-        tabEditor.container.style.transform = `translateX(${translateX}px)`
-        requestAnimationFrame(function () {
-          tabEditor.container.style.transition = '0.135s all'
-          tabEditor.container.style.opacity = 1
-          tabEditor.container.style.transform = ''
-        })
-      })
-    }
+  },
+  updateAddress: function (tabId) {
+    const url = urlParser.getSourceURL(tabs.get(tabId)?.url || '')
+    const display = url && url !== 'min://newtab' ? url : l('searchbarPlaceholder')
+    tabEditor.address.textContent = display
+    tabEditor.address.title = display
   },
   hide: function () {
     tabEditor.container.hidden = true
@@ -84,6 +72,11 @@ const tabEditor = {
   },
   initialize: function () {
     tabEditor.input.setAttribute('placeholder', l('searchbarPlaceholder'))
+    tabEditor.address.textContent = l('searchbarPlaceholder')
+    tabEditor.address.addEventListener('click', () => {
+      const id = tabs.getSelected()
+      if (id) tabEditor.show(id)
+    })
 
     tabEditor.star = bookmarkStar.create()
     tabEditor.container.appendChild(tabEditor.star)

@@ -8,11 +8,11 @@
     "addToDictionary": "加入词典",
     "pictureInPicture": "画中画",
     "openInNewTab": "在新标签页打开",
-    "openInNewPrivateTab": "在新隐私标签页中打开",
+    "openInNewPrivateTab": "在新建无痕标签页中打开",
     "saveLinkAs": "链接另存为",
     "viewImage": "查看图片",
     "openImageInNewTab": "在新标签页中打开图片",
-    "openImageInNewPrivateTab": "在新的隐私标签页中打开图片",
+    "openImageInNewPrivateTab": "在新建无痕标签页中打开图片",
     "saveImageAs": "图片另存为",
     "searchWith": "在 %s 中搜索", //%s will be replaced with the name of the current search engine
     "copyLink": "复制链接",
@@ -70,8 +70,12 @@
     "newTabLabel": "新标签页", //this is a noun, used for tabs that don't have a page loaded in them yet
     "connectionNotSecure": "你与此站点建立的连接并不安全。",
     "searchbarPlaceholder": "输入搜索内容或网站地址",
-    "privateTab": "隐私标签页",
-    "newTabAction": "新建标签页", //this is a verb, used to label a button that adds a tab to the tabstrip when clicked
+    "privateTab": "无痕标签页",
+    "tabSidebarLabel": "标签页",
+    "collapseTabSidebar": "收起标签栏",
+    "expandTabSidebar": "展开标签栏",
+    "addTabSidebarLabel": "新建标签页",
+    "newTabAction": "新建无痕标签页", //this is a verb, used to label a button that adds a tab to the tabstrip when clicked
     /* task overlay */
     "viewTasks": "查看标签组",
     "newTask": "新建标签组", //"new" is a verb - it is used for a button at the bottom of the task overlay
@@ -192,9 +196,9 @@
     "settingsProxyConfigurationURL": "PAC 文件地址",
     /* app menu */
     "appMenuFile": "文件",
-    "appMenuNewTab": "新标签页",
+    "appMenuNewTab": "新建无痕标签页",
     "appMenuDuplicateTab": "复制标签页",
-    "appMenuNewPrivateTab": "新隐私标签页",
+    "appMenuNewPrivateTab": "新建无痕标签页",
     "appMenuNewTask": "新标签组",
     "appMenuNewWindow": "新窗口",
     "appMenuSavePageAs": "页面另存为",

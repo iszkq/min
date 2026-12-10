@@ -2,7 +2,7 @@
 <html>
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="connect-src *; img-src *; default-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="connect-src *; img-src * data:; default-src 'self'; base-uri 'none'; form-action 'none'" />
 
     <title>Min</title>
 
@@ -114,12 +114,7 @@
       tabindex="-1"
     >
     <div id="mac-window-drag-area"></div>
-      <button
-        id="menu-button"
-        class="navbar-action-button i carbon:overflow-menu-vertical"
-        data-label="openMenu"
-        tabindex="-1"
-      ></button>
+      <button type="button" id="toggle-tab-sidebar" class="navbar-action-button i carbon:panel-expansion" aria-controls="tab-sidebar" aria-expanded="true" data-label="collapseTabSidebar"></button>
       <div id="toolbar-navigation-buttons" hidden>
           <button
           id="back-button"
@@ -133,21 +128,15 @@
         data-label="goForward"
         tabindex="-1"
       ></button>
+        <button type="button" id="reload-button" class="navbar-action-button i carbon:renew" data-label="tabMenuReload"></button>
       </div>
-      <div id="tabs">
+      <div id="address-area">
+        <button type="button" id="current-address" data-label="searchbarPlaceholder"></button>
         <div id="tab-editor" hidden>
           <input id="tab-editor-input" spellcheck="false" />
         </div>
-        <div id="tabs-inner" role="tablist" class="has-thin-scrollbar"></div>
       </div>
-      <div class="navbar-right-actions">
-        <button
-          id="add-tab-button"
-          class="navbar-action-button i carbon:add"
-          data-label="newTabAction"
-          tabindex="-1"
-        ></button>
-      </div>
+      <button id="menu-button" class="navbar-action-button i carbon:overflow-menu-vertical" data-label="openMenu"></button>
     </div>
 
     <button
@@ -191,6 +180,13 @@
     </div>
 
     <div id="overlay"></div>
+
+    <aside id="tab-sidebar" data-label="tabSidebarLabel">
+      <div class="tab-sidebar-stack">
+        <div id="tabs-inner" role="tablist" aria-orientation="vertical"></div>
+        <button type="button" id="add-tab-button" data-label="newTabAction"><i class="i carbon:add" aria-hidden="true"></i><span data-string="addTabSidebarLabel"></span></button>
+      </div>
+    </aside>
 
     <div id="webviews">
       <div id="leftArrowContainer" class="arrow-indicator">

@@ -1,0 +1,124 @@
+{
+  "source": "WeChatWin_4.2.0.exe / 4.2.0.52 / Weixin.dll Qt v3 resource tables",
+  "dll_sha256": "d733489eea0b62af77e1aa61ba645cd941583d2a64fb2d7572da818d285f8d84",
+  "note": "Original files retained; inline geometry recolors monochrome ink to currentColor. Icon presence is confirmed; selection of regular weight is a project choice, not runtime proof. No DLL/model bundled.",
+  "resources": [
+    {
+      "path": "//wedesign/common/shot_long_regular.svg",
+      "size": 2364,
+      "flags": 0,
+      "file_offset": "0x8942c72",
+      "registration": "0x180001254",
+      "file": "long.svg",
+      "sha256": "29adb9c7745d18c7126a2c90c7639f773eb03174a1197a7ee9a97fb7e7dd6fd3"
+    },
+    {
+      "path": "//wedesign/common/pushpin_regular.svg",
+      "size": 1208,
+      "flags": 0,
+      "file_offset": "0x8856f61",
+      "registration": "0x180001254",
+      "file": "pin.svg",
+      "sha256": "4e84765df60649e66aaa755762a193198b2ee648d16cb7a0f4fb0e1c9ad2ccb6"
+    },
+    {
+      "path": "//wedesign/common/text_extract_regular.svg",
+      "size": 2635,
+      "flags": 0,
+      "file_offset": "0x881e75b",
+      "registration": "0x180001254",
+      "file": "ocr.svg",
+      "sha256": "172341208d69b1650dbd492f7b1b29df389dc7e02bca038868066327c863f05e"
+    },
+    {
+      "path": "//wedesign/common/translate_regular.svg",
+      "size": 2606,
+      "flags": 0,
+      "file_offset": "0x88cc4d7",
+      "registration": "0x180001254",
+      "file": "translate.svg",
+      "sha256": "41edba7ff6a71e2c6cbc2a7add87a5962da31f75bcbf853ffc1f763d410de205"
+    },
+    {
+      "path": "//wedesign/common/pencil_regular.svg",
+      "size": 996,
+      "flags": 0,
+      "file_offset": "0x8a43010",
+      "registration": "0x180001254",
+      "file": "pen.svg",
+      "sha256": "3e2e8951b5627cc5ffb1b0b2ff98bf2c4bba6ff00efe53e2c24b9be095b2f45c"
+    },
+    {
+      "path": "//wedesign/common/text_regular.svg",
+      "size": 921,
+      "flags": 0,
+      "file_offset": "0x89085b3",
+      "registration": "0x180001254",
+      "file": "text.svg",
+      "sha256": "ad25003bc904a4926d67f55644a0c8d43b8b93db2f387a70c018480b9584932c"
+    },
+    {
+      "path": "//wedesign/common/mosaic_regular.svg",
+      "size": 1295,
+      "flags": 0,
+      "file_offset": "0x88cbfc4",
+      "registration": "0x180001254",
+      "file": "mosaic.svg",
+      "sha256": "d7b2818d6ec08706c0b757a73a48db950a74ab8607f92c2dca1f8bda4bc777cd"
+    },
+    {
+      "path": "//wedesign/common/smile_regular.svg",
+      "size": 1296,
+      "flags": 0,
+      "file_offset": "0x8932fd2",
+      "registration": "0x180001254",
+      "file": "emoji.svg",
+      "sha256": "40393fa7ae8b712c68248a47f45ff93ed00d2a67a3f6196d913580f7b75c8b6e"
+    },
+    {
+      "path": "//wedesign/common/download_regular.svg",
+      "size": 1168,
+      "flags": 0,
+      "file_offset": "0x88aaa22",
+      "registration": "0x180001254",
+      "file": "save.svg",
+      "sha256": "83487a9f9c5de3864bbd891281dce085fb2add1ef29cf6a9179bf91dd4410e49"
+    },
+    {
+      "path": "//wedesign/common/check_mark_regular.svg",
+      "size": 532,
+      "flags": 0,
+      "file_offset": "0x8954334",
+      "registration": "0x180001254",
+      "file": "complete.svg",
+      "sha256": "c1ef8f9e03ccafc69d88d0619955f9645d31f5c63aa6541d54b6d95957766984"
+    },
+    {
+      "path": "//wedesign/common/crop_regular.svg",
+      "size": 865,
+      "flags": 0,
+      "file_offset": "0x888e9ab",
+      "registration": "0x180001254",
+      "file": "crop.svg",
+      "sha256": "e930b13798a571d45b10e26ca0377eb5d03a5f4bdb1c930670991960ffc9cfb3"
+    },
+    {
+      "path": "//wedesign/common/circle_regular.svg",
+      "size": 210,
+      "flags": 0,
+      "file_offset": "0x895bb2d",
+      "registration": "0x180001254",
+      "file": "ellipse.svg",
+      "sha256": "f7bfbb1db1305e9a97d16f96e6b8028da49f5b9f2b0cb25c13abc946c5ea6962"
+    },
+    {
+      "path": "//wedesign/common/pencil_rectangle_regular.svg",
+      "size": 990,
+      "flags": 0,
+      "file_offset": "0x88ee835",
+      "registration": "0x180001254",
+      "file": "edit.svg",
+      "sha256": "32c3a4baf7db3c5ac725996d962f2451c5fe859aea5739b90cf44467fcee2433"
+    }
+  ]
+}

@@ -71,6 +71,10 @@
     "connectionNotSecure": "Your connection to this website is not secure.",
     "searchbarPlaceholder": "Search or enter address",
     "privateTab": "Private tab",
+    "tabSidebarLabel": "Tabs",
+    "collapseTabSidebar": "Collapse tab sidebar",
+    "expandTabSidebar": "Expand tab sidebar",
+    "addTabSidebarLabel": "New tab",
     "newTabAction": "New Tab", //this is a verb, used to label a button that adds a tab to the tabstrip when clicked
     /* task overlay */
     "viewTasks": "View Tasks",

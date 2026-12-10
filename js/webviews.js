@@ -143,6 +143,15 @@ const webviews = {
     })
   },
   viewMargins: [0, 0, 0, 0], // top, right, bottom, left
+  reloadTab: function (tabId) {
+    const tab = tabs.get(tabId)
+    if (!tab?.url) return
+    if (tab.url.startsWith(webviews.internalPages.error)) {
+      webviews.update(tabId, new URL(tab.url).searchParams.get('url'))
+    } else {
+      webviews.callAsync(tabId, 'reload')
+    }
+  },
   adjustMargin: function (margins) {
     for (var i = 0; i < margins.length; i++) {
       webviews.viewMargins[i] += margins[i]
@@ -165,11 +174,12 @@ const webviews = {
       }
 
       const viewMargins = webviews.viewMargins
+      const sidebarWidth = document.getElementById('tab-sidebar').offsetWidth
 
       let position = {
-        x: 0 + Math.round(viewMargins[3]),
+        x: sidebarWidth + Math.round(viewMargins[3]),
         y: 0 + Math.round(viewMargins[0]) + navbarHeight,
-        width: window.innerWidth - Math.round(viewMargins[1] + viewMargins[3]),
+        width: Math.max(0, window.innerWidth - sidebarWidth - Math.round(viewMargins[1] + viewMargins[3])),
         height: window.innerHeight - Math.round(viewMargins[0] + viewMargins[2]) - navbarHeight
       }
 
@@ -188,18 +198,10 @@ const webviews = {
       setAudioMutedOnCreate(tabId, tabData.muted)
     }
 
-    // if the tab is private, we want to partition it. See http://electron.atom.io/docs/v0.34.0/api/web-view-tag/#partition
-    // since tab IDs are unique, we can use them as partition names
-    if (tabData.private === true) {
-      var partition = tabId.toString() // options.tabId is a number, which remote.session.fromPartition won't accept. It must be converted to a string first
-    }
-
     ipc.send('createView', {
       existingViewId,
       id: tabId,
-      webPreferences: {
-        partition: partition || 'persist:webcontent'
-      },
+      mxchatTicket: tabData.mxchatTicket,
       boundsString: JSON.stringify(webviews.getViewBounds()),
       events: webviews.events.map(e => e.event).filter((i, idx, arr) => arr.indexOf(i) === idx)
     })

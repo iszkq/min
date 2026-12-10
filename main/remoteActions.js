@@ -42,36 +42,17 @@ ipc.handle('showSaveDialog', async function (e, options) {
 })
 
 ipc.handle('addWordToSpellCheckerDictionary', function (e, word) {
-  session.fromPartition('persist:webcontent').addWordToSpellCheckerDictionary(word)
+  const win = windows.windowFromContents(e.sender)?.win
+  const active = win && getView(windows.getState(win).selectedView)
+  if (active && !active.webContents.session.isPersistent()) active.webContents.session.addWordToSpellCheckerDictionary(word)
 })
 
-ipc.handle('clearStorageData', function () {
-  return session.fromPartition('persist:webcontent').clearStorageData()
+ipc.handle('clearStorageData', async function () {
+  await Promise.all([...privateViewCounts.keys()].map(clearPrivateBrowsingSession))
   /* It's important not to delete data from file:// from the default partition, since that would also remove internal browser data (such as bookmarks). However, HTTP data does need to be cleared, as there can be leftover data from loading external resources in the browser UI */
-    .then(function () {
-      return session.defaultSession.clearStorageData({ origin: 'http://' })
-    })
-    .then(function () {
-      return session.defaultSession.clearStorageData({ origin: 'https://' })
-    })
-    .then(function () {
-      return session.fromPartition('persist:webcontent').clearCache()
-    })
-    .then(function () {
-      return session.fromPartition('persist:webcontent').clearHostResolverCache()
-    })
-    .then(function () {
-      return session.fromPartition('persist:webcontent').clearAuthCache()
-    })
-    .then(function () {
-      return session.defaultSession.clearCache()
-    })
-    .then(function () {
-      return session.defaultSession.clearHostResolverCache()
-    })
-    .then(function () {
-      return session.defaultSession.clearAuthCache()
-    })
+  await session.defaultSession.clearStorageData({ origin: 'http://' })
+  await session.defaultSession.clearStorageData({ origin: 'https://' })
+  await Promise.allSettled([session.defaultSession.clearCache(), session.defaultSession.clearHostResolverCache(), session.defaultSession.clearAuthCache()])
 })
 
 /* window actions */

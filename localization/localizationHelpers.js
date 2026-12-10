@@ -10,14 +10,12 @@ var languages = {
 */
 
 function getCurrentLanguage () {
-  // TODO add a setting to change the language to something other than the default
-
-  var language = 'en-US' // default
+  var language = 'zh-CN'
 
   if (typeof navigator !== 'undefined') { // renderer process
     language = navigator.language
   } else if (typeof app !== 'undefined') { // main process
-    language = app.getLocale()
+    language = settings.get('userSelectedLanguage') || 'zh-CN'
   } else {
     // nothing worked, fall back to default
   }

@@ -4,6 +4,7 @@ var promptAnswer
 var promptOptions
 
 function createPrompt (options, callback) {
+  promptAnswer = null
   promptOptions = options
   const { parent, width = 360, height = 140 } = options
 

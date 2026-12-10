@@ -1,12 +1,12 @@
 class TabList {
   constructor (tabs, parentTaskList) {
-    this.tabs = tabs || []
+    this.tabs = (tabs || []).map(tab => ({ ...tab, private: true }))
     this.parentTaskList = parentTaskList
   }
 
   //tab properties that shouldn't be saved to disk
 
-  static temporaryProperties = ['hasAudio', 'previewImage', 'loaded', 'hasWebContents']
+  static temporaryProperties = ['hasAudio', 'previewImage', 'loaded', 'hasWebContents', 'mxchatTicket']
 
   add (tab = {}, options = {}, emit=true) {
     var tabId = String(tab.id || Math.round(Math.random() * 100000000000000000)) // you can pass an id that will be used, or a random one will be generated.
@@ -17,7 +17,8 @@ class TabList {
       id: tabId,
       lastActivity: tab.lastActivity || Date.now(),
       secure: tab.secure,
-      private: tab.private || false,
+      private: true,
+      mxchatTicket: tab.mxchatTicket || '',
       readerable: tab.readerable || false,
       themeColor: tab.themeColor,
       backgroundColor: tab.backgroundColor,
@@ -51,6 +52,7 @@ class TabList {
     const index = this.getIndex(id)
 
     for (var key in data) {
+      if (key === 'private') continue
       if (data[key] === undefined) {
         throw new ReferenceError('Key ' + key + ' is undefined.')
       }
