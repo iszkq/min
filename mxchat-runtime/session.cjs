@@ -1,4 +1,4 @@
-const { app, ipcMain, BaseWindow } = require('electron')
+const { app, ipcMain, BaseWindow, nativeTheme, dialog, safeStorage } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
@@ -7,32 +7,41 @@ const { startHelper, validOrigin } = require('./server.cjs')
 const { createOfflineSpeech } = require('./offline-speech.cjs')
 const { createBibleTranscription } = require('./bible-transcription.cjs')
 const { modelStore: openModelStore, recognizeImage } = require('./windows.cjs')
+const { navigationAccount, readDesktopBookmarks } = require('./desktop-navigation-import.cjs')
+const { OfficeDraftStore } = require('./office/office-drafts.cjs')
+const { registerOfficeWindows } = require('./office/office-window.cjs')
+const { previewImageAction } = require('./preview-image-actions.cjs')
+const { isLocalClipboardPreview } = require('./preview-windows.cjs')
 const { captureAssets } = require('./capture-assets.cjs')
 const { bundledOcr } = require('./paddle-ocr.cjs')
+const { createStrip, supported: supportsLocalChrome, sizes: stripSizes } = require('./window-chrome.cjs')
 
 const sessions = new Map()
 const cleanup = new Set()
 const prefix = 'mxchat-private-'
 const tagPattern = /^mxchat-private-[0-9a-f-]{36}$/
 const supportsBackdrop = process.platform === 'win32' && Number(release().split('.')[2]) >= 22621
-const popupSizes = { media: [960, 720, 360, 360], ai: [430, 580, 360, 420], settings: [800, 660, 560, 420], dialog: [820, 690, 480, 420] }
-const popupName = /^mxchat-(media|ai|settings|dialog)-[0-9a-f-]{36}$/
 let nativeCapture, captureOwner, captureSession
 const packagedOcr = bundledOcr(process.resourcesPath)
+function warmOcr () {
+  void packagedOcr?.warm().catch(() => {})
+}
+void app.whenReady().then(warmOcr)
+app.once('will-quit', () => packagedOcr?.close())
 
 async function recognizeWithFallback (run, fallback, signal) {
   try {
     const result = await run()
     if (result.text || !fallback) return result
   } catch (error) {
-    if (signal?.aborted) throw error
+    if (signal?.aborted || error.code === 'OCR_BUSY') throw error
     if (!fallback) throw Error('本机图文识别未完成，请用清晰原图重试')
   }
   return fallback()
 }
 
-function prepare (origin) {
-  return { origin: validOrigin(origin), tag: prefix + randomUUID(), children: new Set(), popups: new Map(), mode: 'login', material: 'none', closed: false, requestController: new AbortController() }
+function prepare (origin, owner) {
+  return { origin: validOrigin(origin), tag: prefix + randomUUID(), ...owner, mode: 'login', material: 'none', closed: false, requestController: new AbortController() }
 }
 
 function sameOrigin (value, origin) {
@@ -53,20 +62,35 @@ function add (record, view, host, checkModels) {
   record.host = host
   record.checkModels = checkModels
   sessions.set(view.webContents.id, record)
+  warmOcr()
   view.webContents.once('destroyed', () => void dispose(record))
 
   function audioPermission (contents, requestOrigin, details) {
-    return record.isOriginAllowed() && contents === record.view.webContents && details.isMainFrame &&
+    return !record.closed && record.isOriginAllowed() && contents && !contents.isDestroyed() &&
+      contents === record.view.webContents && details.isMainFrame &&
       sameOrigin(requestOrigin, record.origin) && sameOrigin(contents.getURL(), record.origin)
+  }
+  function previewClipboard (contents, permission, requestOrigin, details) {
+    return permission === 'clipboard-sanitized-write' && details.isMainFrame &&
+      (!requestOrigin || requestOrigin === 'about:blank' || sameOrigin(requestOrigin, record.origin)) &&
+      !record.closed && record.isOriginAllowed() && sameOrigin(record.view.webContents.getURL(), record.origin) &&
+      isLocalClipboardPreview(contents, record.origin, record.popups)
   }
   record.session.setPermissionRequestHandler((contents, permission, answer, details) => {
     const scoped = audioPermission(contents, details.requestingUrl, details)
-    answer(scoped && ((permission === 'media' && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio') ||
-      permission === 'clipboard-sanitized-write' || permission === 'fullscreen'))
+    if (scoped && permission === 'media' && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio') {
+      if (record.requestMicrophone) record.requestMicrophone(contents, answer, details.requestingUrl)
+      else answer(false)
+      return
+    }
+    answer(previewClipboard(contents, permission, details.requestingUrl, details) ||
+      (scoped && (permission === 'clipboard-sanitized-write' || permission === 'fullscreen')))
   })
   record.session.setPermissionCheckHandler((contents, permission, requestOrigin, details) => {
-    return audioPermission(contents, requestOrigin, details) &&
-      ((permission === 'media' && details.mediaType !== 'video') || permission === 'clipboard-sanitized-write' || permission === 'fullscreen')
+    return previewClipboard(contents, permission, requestOrigin, details) ||
+      (audioPermission(contents, requestOrigin, details) &&
+        ((permission === 'media' && details.mediaType !== 'video' && record.checkMicrophone?.(contents)) ||
+          permission === 'clipboard-sanitized-write' || permission === 'fullscreen'))
   })
 }
 
@@ -93,6 +117,7 @@ function dispose (record) {
   if (record.disposal) return record.disposal
   record.closed = true
   record.requestController.abort()
+  officeWindows.closeOwner(record)
   for (const [id, value] of sessions) if (record === value) sessions.delete(id)
   for (const child of record.children) if (!child.isDestroyed()) child.destroy()
   if (captureSession === record) nativeCapture?.cancel()
@@ -111,46 +136,8 @@ function dispose (record) {
   return record.disposal
 }
 
-function openPopup (record, details, openLink) {
-  const kind = details.url === 'about:blank' && popupName.exec(details.frameName)?.[1]
-  if (details.url !== 'about:blank' && (!details.features || !sameOrigin(details.url, record.origin))) {
-    openLink(details.url)
-    return { action: 'deny' }
-  }
-  const [width, height, minWidth, minHeight] = popupSizes[kind] || []
-  return {
-    action: 'allow',
-    overrideBrowserWindowOptions: {
-      autoHideMenuBar: true,
-      ...(kind && {frame:false, hasShadow:true, width, height, minWidth, minHeight, backgroundColor:'#f7f7f7'}),
-      webPreferences: {
-        session: record.session, nodeIntegration: false, nodeIntegrationInSubFrames: false,
-        contextIsolation: true, sandbox: true, webSecurity: true, preload: undefined, additionalArguments: []
-      }
-    }
-  }
-}
-
-function trackPopup (record, child, details, openLink) {
-  record.children.add(child)
-  if (details.url === 'about:blank' && popupName.test(details.frameName)) record.popups.set(details.frameName, child)
-  child.setMenu(null)
-  child.once('closed', () => {
-    record.children.delete(child)
-    if (record.popups.get(details.frameName) === child) record.popups.delete(details.frameName)
-  })
-  function restrict (event) {
-    if (event.url === 'about:blank' || sameOrigin(event.url, record.origin)) return
-    event.preventDefault()
-    openLink(event.url)
-  }
-  child.webContents.on('will-navigate', restrict)
-  child.webContents.on('will-redirect', restrict)
-  child.webContents.setWindowOpenHandler(details => { openLink(details.url); return { action: 'deny' } })
-}
-
 function windowState (record) {
-  const win = record.floating
+  const win = record.floating?.isDestroyed() ? null : record.floating
   return {
     mode: record.mode, detached: Boolean(win && record.customFrame), material: record.material,
     maximized: Boolean(win && win.isMaximized()), focused: Boolean(win && win.isFocused())
@@ -158,60 +145,246 @@ function windowState (record) {
 }
 
 function sendWindowState (record) {
-  if (!record.view.webContents.isDestroyed()) record.view.webContents.send('mxchat:window-state', windowState(record))
+  const contents = record.view.webContents
+  if (contents && !contents.isDestroyed()) contents.send('mxchat:window-state', windowState(record))
+}
+
+async function updatePopOutFocus (contents, phase) {
+  if (contents.isDestroyed() || contents.isLoadingMainFrame()) return
+  // If Chromium restores the skip link (or starts with no DOM focus), start
+  // at the chat landmark. It is not a Tab stop, so the link remains first
+  // in the keyboard order. Keep a focused composer, field or dialog intact.
+  const deadline = Date.now() + 150
+  let timeout
+  try {
+    await Promise.race([
+      contents.executeJavaScriptInIsolatedWorld(1001, [{
+        code: `(() => {
+          if (Date.now() > ${deadline}) return
+          const skip = document.querySelector('main.app-shell > a.skip-link[href="#conversation"]')
+          if (!skip) return
+          const shell = skip.parentElement
+          const active = document.activeElement
+          const neutral = active === skip || active === document.body || active === shell
+          if (${phase === 'snapshot'}) {
+            globalThis.__minPopOutFocus = neutral ? null : active
+            return
+          }
+          const prior = globalThis.__minPopOutFocus
+          delete globalThis.__minPopOutFocus
+          if (!neutral) return
+          if (prior?.isConnected && shell.contains(prior)) {
+            prior.focus({ preventScroll: true })
+            if (document.activeElement === prior) return
+          }
+          if (!shell.hasAttribute('tabindex')) shell.tabIndex = -1
+          if (active !== shell) shell.focus({ preventScroll: true })
+        })()`
+      }]),
+      new Promise(resolve => { timeout = setTimeout(resolve, 150) })
+    ])
+  } catch {
+    // Page navigation or a closed renderer should not block the popup.
+  } finally {
+    clearTimeout(timeout)
+  }
 }
 
 function applyWindowMaterial (record) {
   const win = record.floating
-  if (!win || win.isDestroyed() || !record.customFrame) return
-  record.material = 'none'
-  if (supportsBackdrop) {
-    try {
-      record.material = record.mode === 'chat' ? 'acrylic' : 'none'
-      win.setBackgroundMaterial(record.material)
-    } catch { record.material = 'none' }
-  }
-  const tint = record.mode === 'chat' ? '#cec5c4' : '#f5f5f5'
-  win.setBackgroundColor(record.material === 'acrylic' ? '#00000000' : tint)
-  record.view.setBackgroundColor('#00000000')
+  if (!win || win.isDestroyed() || (!record.customFrame && !record.localChatFrame)) return
+  const chat = record.mode === 'chat'
+  const eligible = chat && !win.isMaximized() && !win.isFullScreen() &&
+    !nativeTheme.prefersReducedTransparency && !nativeTheme.shouldUseHighContrastColors
+  let desired = 'none'
+  // Leave DWM's backing surface installed on blur, as in mxchat. Reconfiguring
+  // the native material and the Chromium surface at the same time can flash.
+  if (eligible && supportsBackdrop) desired = 'acrylic'
+  else if (eligible && win.isFocused() && process.platform === 'darwin') desired = 'vibrancy'
+  const key = chat + ':' + desired
+  if (record.materialKey === key) return
+  record.materialKey = key
+  let material = desired
+  try {
+    if (supportsBackdrop) win.setBackgroundMaterial(desired)
+    else if (process.platform === 'darwin') win.setVibrancy(desired === 'vibrancy' ? 'under-window' : null)
+  } catch { material = 'none' }
+  record.material = material
+  const tint = chat ? '#cec5c4' : '#f5f5f5'
+  const glass = material !== 'none'
+  win.setBackgroundColor(glass ? '#00000000' : tint)
+  record.view.setBackgroundColor(glass || record.localChatFrame ? '#00000000' : tint)
 }
 
-function popOut (record, host, destroy) {
-  if (record.floating && !record.floating.isDestroyed()) {
-    record.floating.focus()
-    return
+function setLocalChatBackdrop (contents, glass, rim = false) {
+  if (!contents.isDestroyed()) {
+    const code = `(() => {
+      document.documentElement?.toggleAttribute('data-min-chat-glass', ${glass})
+      document.documentElement?.toggleAttribute('data-min-chat-rim', ${rim})
+    })()`
+    void contents.executeJavaScriptInIsolatedWorld(1001, [{ code }]).catch(() => {})
   }
-  if (record.origin && !sameOrigin(record.view.webContents.getURL(), record.origin)) throw Error('请等页面加载完成')
+}
+
+const localChatCSS = `
+  html:has(.app-shell > .rail), body:has(.app-shell > .rail), #root:has(.app-shell > .rail) {
+    background: transparent !important;
+  }
+  .app-shell:has(> .rail) {
+    background: var(--mx-window-fallback, #cec5c4) !important;
+    transition: none !important;
+  }
+  html[data-min-chat-rim] .app-shell:has(> .rail) {
+    box-sizing: border-box !important;
+    padding-right: var(--mx-window-rim, 4px) !important;
+    padding-bottom: var(--mx-window-rim, 4px) !important;
+  }
+  html[data-min-chat-glass] .app-shell:has(> .rail) { background: var(--mx-window-tint, rgba(222,213,212,.60)) !important; }
+  .app-shell > .rail { background: transparent !important; }
+  .app-shell > :is(.room-list, .contact-directory, .collection-workspace) {
+    background-color: var(--mx-list, #edeff1);
+    border-radius: 8px 0 0 8px;
+  }
+  .app-shell > .conversation {
+    background-color: var(--mx-canvas, #f7f7f7);
+    border-radius: 0 8px 8px 0;
+  }
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    html[data-min-chat-glass] .app-shell:has(> .rail) { background: var(--mx-window-fallback, #cec5c4) !important; }
+  }
+`
+
+function popOut (record, host, onClosed) {
+  const { view } = record
+  const contents = view.webContents
+  if (record.origin && !sameOrigin(contents.getURL(), record.origin)) throw Error('请等页面加载完成')
   record.customFrame = Boolean(record.webFrameReady)
+  const localChrome = supportsLocalChrome && !record.customFrame
+  const chatSite = Boolean(record.origin || /^mxchat\s*$/i.test(contents.getTitle()))
+  record.localChatFrame = localChrome && chatSite
+  record.materialKey = null
   const login = record.customFrame && record.mode === 'login'
   const win = new BaseWindow({
     width: login ? 360 : 1200, height: login ? 500 : 780, minWidth: login ? 320 : 420, minHeight: 420,
     resizable: !login, maximizable: !login,
-    show: false, title: record.customFrame ? 'Min' : record.view.webContents.getTitle() || 'Min',
-    autoHideMenuBar: true, frame: !record.customFrame, hasShadow: true
+    show: false, title: record.customFrame ? 'Min' : contents.getTitle() || 'Min',
+    autoHideMenuBar: true, frame: !record.customFrame && !localChrome, hasShadow: true,
+    backgroundColor: localChrome && chatSite ? '#cec5c4' : '#f5f5f5'
   })
-  record.floating = win
-  win.setMenu(null)
-  host.contentView.removeChildView(record.view)
-  win.contentView.addChildView(record.view)
-  function fit () {
-    const [width, height] = win.getContentSize()
-    record.view.setBounds({ x: 0, y: 0, width, height })
+  const wasAttached = host.contentView.children.includes(view)
+  const previousBounds = view.getBounds()
+  let strip, chatCSS
+  let lastGlass, lastRim
+  function syncLocalChatBackdrop (force = false) {
+    if (!record.localChatFrame) return
+    const glass = record.material !== 'none' && win.isFocused()
+    const rim = !win.isMaximized() && !win.isFullScreen()
+    if (force || glass !== lastGlass || rim !== lastRim) {
+      lastGlass = glass
+      lastRim = rim
+      strip?.setBackdrop(glass)
+      setLocalChatBackdrop(contents, glass, rim)
+    }
   }
-  win.on('resize', fit)
-  for (const event of ['focus', 'blur', 'maximize', 'unmaximize']) win.on(event, () => sendWindowState(record))
-  const updateTitle = (_event, title) => { if (!win.isDestroyed()) win.setTitle(title || 'Min') }
-  if (!record.customFrame) record.view.webContents.on('page-title-updated', updateTitle)
-  win.once('closed', () => {
-    record.view.webContents.removeListener('page-title-updated', updateTitle)
+  function styleChat () {
+    if (!record.localChatFrame) return
+    syncLocalChatBackdrop(true)
+    void contents.insertCSS(localChatCSS, { cssOrigin: 'user' }).then(key => {
+      if (record.floating === win) chatCSS = key
+      else if (!contents.isDestroyed()) void contents.removeInsertedCSS(key).catch(() => {})
+    }).catch(() => {})
+  }
+  function fit () {
+    if (win.isDestroyed() || record.floating !== win) return
+    const [width, height] = win.getContentSize()
+    const header = strip && !win.isFullScreen() ? stripSizes.chat : 0
+    if (width > 0 && height > header) view.setBounds({ x: 0, y: header, width, height: height - header })
+    strip?.fit({ x: 0, y: 0, width, height: header }, header > 0)
+  }
+  function refit () {
+    fit()
+    // Content bounds can lag native resize/show (including macOS fullscreen transitions).
+    setImmediate(fit)
+  }
+  function refreshAppearance () {
+    if (record.floating !== win || win.isDestroyed()) return
+    applyWindowMaterial(record)
+    syncLocalChatBackdrop()
+    sendWindowState(record)
+  }
+  function refreshFrame () {
+    refreshAppearance()
+    refit()
+  }
+  try {
+    if (process.platform !== 'darwin') win.setMenu(null)
+    if (wasAttached) host.contentView.removeChildView(view)
+    win.contentView.addChildView(view)
+    view.setVisible(true)
+    record.floating = win
+    if (localChrome) strip = createStrip(win, chatSite ? 'chat' : 'page', chatSite ? '' : contents.getTitle())
+    fit()
+    refreshFrame()
+    styleChat()
+    contents.on('dom-ready', styleChat)
+  } catch (error) {
+    contents.removeListener('dom-ready', styleChat)
     record.floating = null
-    setImmediate(destroy)
+    if (win.contentView.children.includes(view)) win.contentView.removeChildView(view)
+    if (wasAttached && !host.isDestroyed()) host.contentView.addChildView(view)
+    view.setBounds(previousBounds)
+    win.destroy()
+    throw error
+  }
+  for (const event of ['resize', 'restore']) win.on(event, refit)
+  for (const event of ['show', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(event, refreshFrame)
+  for (const event of ['focus', 'blur']) win.on(event, refreshAppearance)
+  nativeTheme.on('updated', refreshAppearance)
+  const updateTitle = (_event, title) => {
+    if (win.isDestroyed()) return
+    win.setTitle(title || 'Min')
+    if (!chatSite) strip?.update('page', title)
+  }
+  if (!record.customFrame) contents.on('page-title-updated', updateTitle)
+  const reload = () => {
+    if (record.floating === win && !win.isDestroyed() && !contents.isDestroyed()) contents.reload()
+  }
+  const reloadShortcut = (event, input) => {
+    const refresh = input.key === 'F5' || ((process.platform === 'darwin' ? input.meta : input.control) && input.key.toLowerCase() === 'r')
+    if (input.type === 'keyDown' && refresh) {
+      event.preventDefault()
+      reload()
+    }
+  }
+  // A dead renderer can't repaint on resize. Retry once, not on every crash.
+  const recoverRenderer = (_event, details) => {
+    if (details.reason !== 'clean-exit') setImmediate(reload)
+  }
+  contents.on('before-input-event', reloadShortcut)
+  contents.once('render-process-gone', recoverRenderer)
+  // Preserve the live view and its session before the native closing path destroys the host.
+  win.once('close', () => win.contentView.removeChildView(view))
+  win.once('closed', () => {
+    nativeTheme.removeListener('updated', refreshAppearance)
+    if (!contents.isDestroyed()) {
+      contents.removeListener('page-title-updated', updateTitle)
+      contents.removeListener('before-input-event', reloadShortcut)
+      contents.removeListener('render-process-gone', recoverRenderer)
+      contents.removeListener('dom-ready', styleChat)
+      if (chatCSS) void contents.removeInsertedCSS(chatCSS).catch(() => {})
+      if (record.localChatFrame) setLocalChatBackdrop(contents, false)
+    }
+    record.floating = null
+    record.material = 'none'
+    record.materialKey = null
+    record.localChatFrame = false
+    if (!contents.isDestroyed()) {
+      view.setBackgroundColor('#fff')
+      sendWindowState(record)
+    }
+    onClosed()
   })
-  fit()
-  applyWindowMaterial(record)
-  sendWindowState(record)
-  win.show()
-  record.view.webContents.focus()
+  return win
 }
 
 async function capture (record, { mode, bytes, signal }) {
@@ -235,7 +408,7 @@ async function capture (record, { mode, bytes, signal }) {
     signal.throwIfAborted()
     const result = mode === 'edit'
       ? await nativeCapture.edit('data:image/png;base64,' + bytes.toString('base64'), { signal })
-      : await nativeCapture.start({ long: mode === 'long', signal })
+      : await nativeCapture.start({ long: mode === 'long', hide: mode === 'hide', signal })
     return result && Buffer.from(result)
   } finally {
     signal.removeEventListener('abort', stop)
@@ -273,7 +446,7 @@ async function localRuntime (record) {
 
 const routes = [
   [/^\/v1\/status$/, ['GET']],
-  [/^\/v1\/(capture(?:\?long=1|\/edit)?|ocr|speech\/(stream|transcribe))$/, ['POST']],
+  [/^\/v1\/(capture(?:\?(?:long|hide)=1|\/edit)?|ocr|speech\/(stream|transcribe))$/, ['POST']],
   [/^\/v1\/speech\/stream\/[\da-f-]{36}(?:\?rate=\d{4,5})?$/, ['PUT', 'POST', 'DELETE']],
   [/^\/v1\/speech\/file\/(status|progress)$/, ['GET']],
   [/^\/v1\/speech\/file\/(start|chunk|finish|cancel)$/, ['POST']],
@@ -283,6 +456,11 @@ const routes = [
 async function serviceRequest (record, route, options) {
   const method = options?.method || 'GET'
   const data = options?.body
+  if (method==='POST' && ['/v1/image/copy','/v1/image/print','/v1/image/open-default'].includes(route)) {
+    if(record.closed||options.headers?.['Content-Type']!=='image/png'||!ArrayBuffer.isView(data)||data.byteLength>24*1024*1024)throw Error('图片数据无效或过大')
+    await previewImageAction(route.split('/').at(-1),Buffer.from(data.buffer,data.byteOffset,data.byteLength),record.floating||record.host,record.requestController.signal)
+    return {status:204,headers:[],bytes:null}
+  }
   if (typeof route !== 'string' || !routes.some(([pattern, methods]) => pattern.test(route) && methods.includes(method))) throw Error('本地接口无效')
   if (data != null && (typeof data !== 'string' && !ArrayBuffer.isView(data) || (typeof data === 'string' ? data.length : data.byteLength) > 24 * 1024 * 1024)) throw Error('文件超过本地接口限制')
   if (record.closed) throw Error('此会话已结束')
@@ -325,6 +503,11 @@ function getTrustedSession (event) {
   return record
 }
 
+const officeWindows = registerOfficeWindows(getTrustedSession, {
+  drafts: new OfficeDraftStore({ root: path.join(app.getPath('userData'), 'mxchat-office-documents'), safeStorage })
+})
+app.once('will-quit', () => officeWindows.close())
+
 ipcMain.handle('mxchat:native', (event, route, options) => serviceRequest(getTrustedSession(event), route, options))
 ipcMain.handle('mxchat:window-state', event => {
   const record = getTrustedSession(event)
@@ -360,6 +543,31 @@ ipcMain.handle('mxchat:window-control', (event, action) => {
   else throw Error('未知的窗口操作')
   return windowState(record)
 })
+const activeBookmarkImports = new WeakSet()
+ipcMain.handle('mxchat:import-desktop-bookmarks', async (event, account) => {
+  const record = getTrustedSession(event)
+  const identity = navigationAccount(account)
+  const owner = record.floating || record.host
+  if (process.platform !== 'win32' || !identity || !owner || owner.isDestroyed() || !owner.isFocused() ||
+    activeBookmarkImports.has(record)) throw Error('请在当前聊天窗口操作')
+  const frame = event.senderFrame
+  activeBookmarkImports.add(record)
+  try {
+    const { response } = await dialog.showMessageBox(owner, {
+      type: 'question', title: '导入桌面版导航收藏',
+      message: '读取并合并同一账号在本机 mxchat 桌面版保留的导航收藏？',
+      detail: identity.accountName + ' · ' + identity.homeserver + '\n目标站点：' + record.origin +
+        '\n仅导入网址和名称；不读取登录凭据，不覆盖相同网址，也不修改桌面版数据。',
+      buttons: ['取消', '导入'], defaultId: 0, cancelId: 0, noLink: true
+    })
+    if (response !== 1) return { cancelled: true }
+    if (getTrustedSession(event) !== record || event.senderFrame !== frame) throw Error('聊天会话已变化')
+    const items = await readDesktopBookmarks(path.join(app.getPath('appData'), 'mxchat', 'navigation-cache'), identity)
+    if (getTrustedSession(event) !== record || event.senderFrame !== frame) throw Error('聊天会话已变化')
+    return { items }
+  } finally { activeBookmarkImports.delete(record) }
+})
+
 ipcMain.handle('mxchat:models', event => {
   const record = getTrustedSession(event)
   return record.checkModels(record.floating || record.host)
@@ -367,7 +575,20 @@ ipcMain.handle('mxchat:models', event => {
 ipcMain.handle('mxchat:popup-control', (event, id, action) => {
   const record = getTrustedSession(event)
   const child = record.popups.get(id)
-  if (!child || child.isDestroyed() || !id.startsWith('mxchat-media-')) throw Error('预览窗口已经关闭')
+  const allowed = typeof id === 'string' && (id.startsWith('mxchat-media-') ||
+    (action === 'minimize' && /^mxchat-client-(records|forward|collection)-[0-9a-f-]{36}$/.test(id)) ||
+    (action === 'focus-chat' && /^mxchat-client-records-[0-9a-f-]{36}$/.test(id)))
+  if (!child || child.isDestroyed() || !allowed) throw Error('预览窗口已经关闭')
+  if (action === 'focus-chat') {
+    const owner = record.floating && !record.floating.isDestroyed() ? record.floating : record.host
+    if (!owner || owner.isDestroyed()) return false
+    if (owner.isMinimized()) owner.restore()
+    owner.show()
+    owner.moveTop()
+    owner.focus()
+    record.view.webContents.focus()
+    return true
+  }
   if (action === 'minimize') child.minimize()
   else if (action === 'pin') child.setAlwaysOnTop(!child.isAlwaysOnTop())
   else if (action === 'maximize') {
@@ -384,8 +605,21 @@ app.on('before-quit', event => {
   event.preventDefault()
   quitting = true
   const active = Array.from(sessions.values())
-  for (const record of active) if (!record.view.webContents.isDestroyed()) record.view.webContents.destroy()
-  void Promise.allSettled([...active.map(record => dispose(record)), ...cleanup]).finally(() => app.quit())
+  let finished = false
+  const finish = () => {
+    if (finished) return
+    finished = true
+    clearTimeout(deadline)
+    app.quit()
+  }
+  // Don't leave a headless process holding the launch lock if Chromium or a
+  // local tool worker hangs while its private session is being cleaned up.
+  const deadline = setTimeout(finish, 5000)
+  for (const record of active) {
+    const contents = record.view?.webContents
+    if (contents && !contents.isDestroyed()) contents.close({ waitForBeforeUnload: false })
+  }
+  void Promise.allSettled([...active.map(record => dispose(record)), ...cleanup]).finally(finish)
 })
 
-module.exports = { prepare, sameOrigin, localToolsOrigin, add, openPopup, trackPopup, popOut, modelStore }
+module.exports = { prepare, sameOrigin, localToolsOrigin, add, popOut, updatePopOutFocus, sendWindowState, modelStore, warmOcr }

@@ -39,37 +39,62 @@ const keyIcon = getKeyIcon()
 
 // Ref to added unlock button.
 var currentUnlockButton = null
+let unlockInput = null
+let unlockLayout = 0
 var currentAutocompleteList = null
+
+function removeUnlockButton () {
+  cancelAnimationFrame(unlockLayout)
+  unlockLayout = 0
+  currentUnlockButton?.remove()
+  currentUnlockButton = null
+  unlockInput = null
+}
+
+// The browser window can resize during login. Follow the field's actual
+// viewport position while it is focused instead of pinning an old coordinate.
+function placeUnlockButton () {
+  if (!unlockInput?.isConnected || !currentUnlockButton?.isConnected) {
+    removeUnlockButton()
+    return
+  }
+  const box = unlockInput.getBoundingClientRect()
+  const button = currentUnlockButton
+  const size = Math.min(24, box.height)
+  button.hidden = size < 16 || box.width < 48 || box.bottom <= 0 || box.top >= innerHeight
+  if (!button.hidden) {
+    const width = size + 'px'
+    const left = (box.right - size - 8) + 'px'
+    const top = (box.top + (box.height - size) / 2) + 'px'
+    if (button.style.width !== width) button.style.width = button.style.height = width
+    if (button.style.left !== left) button.style.left = left
+    if (button.style.top !== top) button.style.top = top
+  }
+  unlockLayout = requestAnimationFrame(placeUnlockButton)
+}
 
 // Creates an unlock button element.
 //
 // - input: Input element to 'attach' unlock button to.
 function createUnlockButton (input) {
-  var inputRect = input.getBoundingClientRect()
-
-  // Container.
-  var unlockDiv = document.createElement('div')
-
-  // Style.
-  unlockDiv.style.width = '20px'
-  unlockDiv.style.height = '20px'
-  unlockDiv.style.zIndex = 999999999999999
-
-  // Position.
-  unlockDiv.style.position = 'absolute'
-  unlockDiv.style.left = (window.scrollX + (inputRect.left + inputRect.width - 20 - 10)) + 'px'
-  unlockDiv.style.top = (window.scrollY + (inputRect.top + (inputRect.height - 20) / 2.0)) + 'px'
-
-  // Button.
-  var button = document.createElement('div')
-
-  // Button style.
-  button.style.width = '20px'
-  button.style.height = '20px'
-  button.style.opacity = 0.7
-  button.style.color = window.getComputedStyle(input).color
-  button.style.transition = '0.1s color'
+  const unlockDiv = document.createElement('div')
+  unlockDiv.dataset.minPasswordAutofill = ''
+  Object.assign(unlockDiv.style, {
+    position: 'fixed', zIndex: '2147483647', margin: '0', padding: '0'
+  })
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.title = /^zh/i.test(navigator.language) ? '填充已保存的密码' : 'Fill saved password'
+  button.setAttribute('aria-label', button.title)
+  Object.assign(button.style, {
+    display: 'grid', placeItems: 'center', width: '100%', height: '100%', boxSizing: 'border-box',
+    border: '0', borderRadius: '4px', background: 'transparent', margin: '0', padding: '0',
+    opacity: '0.7', color: window.getComputedStyle(input).color, cursor: 'pointer', transition: 'opacity 0.1s'
+  })
   button.innerHTML = keyIcon
+  const icon = button.firstElementChild
+  icon.style.width = icon.style.height = '18px'
+  icon.style.display = 'block'
 
   // Button hover.
   button.addEventListener('mouseenter', (event) => {
@@ -82,10 +107,11 @@ function createUnlockButton (input) {
   })
 
   // Click event.
-  button.addEventListener('mousedown', (event) => {
-    if (!event.isTrusted) return
-    event.preventDefault()
-    requestAutofill()
+  button.addEventListener('mousedown', event => {
+    if (event.isTrusted && event.button === 0) event.preventDefault()
+  })
+  button.addEventListener('click', event => {
+    if (event.isTrusted) requestAutofill()
   })
 
   unlockDiv.appendChild(button)
@@ -278,10 +304,13 @@ function maybeAddUnlockButton (target) {
   // require both a username and a password field to reduce the false-positive rate
   if (target instanceof Node && getBestUsernameField() && getBestPasswordField()) {
     if (getBestUsernameField().isSameNode(target) || getBestPasswordField().isSameNode(target)) {
+      if (unlockInput === target && currentUnlockButton?.isConnected) return
+      removeUnlockButton()
       const unlockButton = createUnlockButton(target)
       document.body.appendChild(unlockButton)
-
       currentUnlockButton = unlockButton
+      unlockInput = target
+      placeUnlockButton()
     }
   }
 }
@@ -297,10 +326,8 @@ function handleFocus (event) {
 
 function handleBlur (event) {
   if (!event.isTrusted) return
-  if (currentUnlockButton !== null && currentUnlockButton.parentElement != null) {
-    currentUnlockButton.parentElement.removeChild(currentUnlockButton)
-    currentUnlockButton = null
-  }
+  if (event.relatedTarget && (event.relatedTarget === unlockInput || currentUnlockButton?.contains(event.relatedTarget))) return
+  removeUnlockButton()
 }
 
 // Handle credentials fetched from the backend. Credentials are expected to be

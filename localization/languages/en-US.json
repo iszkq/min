@@ -180,9 +180,9 @@
     },
     "settingsUserscriptShowDirectory": "Show script directory",
     "settingsUserAgentToggle": "Use a custom user agent",
-    "settingsUpdateNotificationsToggle": "Automatically check for updates",
+    "settingsUpdateNotificationsToggle": "Check upstream Min releases (does not update this build)",
     "settingsUsageStatisticsToggle": {
-      "unsafeHTML": "Send usage statistics (<a href=\"https://github.com/minbrowser/min/blob/master/docs/statistics.md\">More info</a>)"
+      "unsafeHTML": "Send usage statistics to upstream Min (<a href=\"https://github.com/minbrowser/min/blob/master/docs/statistics.md\">More info</a>)"
     },
     "settingsStartupOptions": "When Min starts: ",
     "settingsStartupCreateTask": "Re-open previous tabs",

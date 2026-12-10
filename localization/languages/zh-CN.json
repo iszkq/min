@@ -180,9 +180,9 @@
     },
     "settingsUserscriptShowDirectory": "展示脚本目录",
     "settingsUserAgentToggle": "自定义浏览器 User-Agent",
-    "settingsUpdateNotificationsToggle": "自动检查更新",
+    "settingsUpdateNotificationsToggle": "检查 Min 上游版本（不会升级当前定制版）",
     "settingsUsageStatisticsToggle": {
-      "unsafeHTML": "发送使用情况统计信息 (<a href=\"https://github.com/minbrowser/min/blob/master/docs/statistics.md\">更多说明</a>)"
+      "unsafeHTML": "向 Min 上游发送使用情况统计信息 (<a href=\"https://github.com/minbrowser/min/blob/master/docs/statistics.md\">更多说明</a>)"
     },
     "settingsStartupOptions": "当 Min 启动时：",
     "settingsStartupCreateTask": "重新打开以前的标签页",

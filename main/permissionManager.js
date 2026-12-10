@@ -1,6 +1,119 @@
 var pendingPermissions = []
 var grantedPermissions = []
 var nextPermissionId = 1
+const microphoneGrants = new WeakMap()
+const { microphoneAllowedBySystem } = require('./mxchat-runtime/microphone.cjs')
+const microphonePrompts = new WeakMap()
+const watchedMicrophoneTabs = new WeakSet()
+
+function finishMicrophonePrompt (contents, entry, allowed) {
+  if (microphonePrompts.get(contents) !== entry) return
+  microphonePrompts.delete(contents)
+  entry.host.removeListener('closed', entry.cancel)
+  if (entry.chrome && !entry.chrome.isDestroyed()) entry.chrome.send('min:microphone-request', false)
+  if (entry.prompt && !entry.prompt.isDestroyed()) entry.prompt.destroy()
+  for (const answer of entry.callbacks) answer(allowed)
+}
+
+function watchMicrophoneNavigation (contents) {
+  if (watchedMicrophoneTabs.has(contents)) return
+  watchedMicrophoneTabs.add(contents)
+  const cancel = () => {
+    microphoneGrants.delete(contents)
+    const entry = microphonePrompts.get(contents)
+    if (entry) {
+      finishMicrophonePrompt(contents, entry, false)
+    }
+  }
+  contents.on('did-start-navigation', event => {
+    if (event.isMainFrame && !event.isSameDocument) cancel()
+  })
+  contents.once('destroyed', cancel)
+}
+
+function hasPageMicrophonePermission (contents, origin) {
+  return Boolean(contents && !contents.isDestroyed() && mxchatRuntime.sameOrigin(contents.getURL(), origin) &&
+    (hasPersistentMicrophonePermission(origin) || microphoneGrants.get(contents) === origin))
+}
+
+function hasPersistentMicrophonePermission (origin) {
+  return isNativeToolSite(origin) && settings.get('nativeToolsMicrophoneOrigin') === origin
+}
+
+function requestPageMicrophone (contents, answer, requestURL, requireNativeTrust = false) {
+  let origin
+  try { origin = mxchatRuntime.localToolsOrigin(requestURL) } catch { return answer(false) }
+  const id = getTabIDFromWebContents(contents)
+  const eligible = () => !contents.isDestroyed() && mxchatRuntime.sameOrigin(contents.getURL(), origin) &&
+    (!requireNativeTrust || isNativeToolSite(origin))
+  if (!id || !eligible()) return answer(false)
+  if (hasPageMicrophonePermission(contents, origin)) {
+    void microphoneAllowedBySystem().then(
+      allowed => answer(allowed && eligible() && hasPageMicrophonePermission(contents, origin)), () => answer(false))
+    return
+  }
+
+  const existing = microphonePrompts.get(contents)
+  if (existing && existing.origin === origin) {
+    if (existing.callbacks.length < 8) existing.callbacks.push(answer)
+    else answer(false)
+    if (existing.prompt && !existing.prompt.isDestroyed()) existing.prompt.focus()
+    return
+  }
+  const host = floatingViews.get(id)?.floating || getWindowFromViewContents(contents) || windows.getCurrent()
+  if (!host || host.isDestroyed()) return answer(false)
+
+  watchMicrophoneNavigation(contents)
+  const entry = { host, origin, callbacks: [answer], chrome: windows.getAll().includes(host) ? getWindowWebContents(host) : null }
+  entry.cancel = () => finishMicrophonePrompt(contents, entry, false)
+  microphonePrompts.set(contents, entry)
+  host.once('closed', entry.cancel)
+  if (entry.chrome && !entry.chrome.isDestroyed()) entry.chrome.send('min:microphone-request', true)
+  const resolve = async result => {
+    if (microphonePrompts.get(contents) !== entry) return
+    const allowed = Boolean(result) && await microphoneAllowedBySystem() &&
+      microphonePrompts.get(contents) === entry && eligible()
+    if (allowed) {
+      if (requireNativeTrust) settings.set('nativeToolsMicrophoneOrigin', origin)
+      else microphoneGrants.set(contents, origin)
+    }
+    finishMicrophonePrompt(contents, entry, allowed)
+  }
+  try {
+    if (host.isMinimized()) host.restore()
+    entry.prompt = createPrompt({
+      parent: host,
+      width: 456,
+      height: 222,
+      title: '允许使用麦克风？',
+      origin,
+      text: requireNativeTrust
+        ? '允许这个站点录音或语音转文字。不会开启摄像头，可在 Min 设置里撤销。'
+        : '仅此标签页可用麦克风，关闭或刷新后失效。不会开启摄像头。',
+      ok: requireNativeTrust ? '允许此站点' : '允许本标签页',
+      cancel: '不允许',
+      focusCancel: true,
+      microphoneRequest: true,
+      foreground: true
+    }, result => { void resolve(result).catch(() => finishMicrophonePrompt(contents, entry, false)) })
+  } catch {
+    finishMicrophonePrompt(contents, entry, false)
+  }
+}
+
+ipc.on('min:show-microphone-request', event => {
+  const host = windows.windowFromContents(event.sender)?.win
+  if (!host) return
+  const entry = [...activePrompts].find(([contents, value]) =>
+    !contents.isDestroyed() && value.options.parent === host && value.options.microphoneRequest)
+  const prompt = entry && BrowserWindow.fromWebContents(entry[0])
+  if (prompt && !prompt.isDestroyed()) {
+    prompt.show()
+    prompt.focus()
+  } else {
+    void showMicrophoneStatus(host).catch(() => {})
+  }
+})
 
 /*
 All permission requests are given to the renderer on each change,
@@ -101,6 +214,10 @@ function pagePermissionRequestHandler (webContents, permission, callback, detail
     callback(true)
     return
   }
+  if (permission === 'media' && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio') {
+    requestPageMicrophone(webContents, callback, details.requestingUrl)
+    return
+  }
 
   let requestOrigin
   try {
@@ -190,6 +307,9 @@ function pagePermissionCheckHandler (webContents, permission, requestingOrigin, 
   if (permission === 'clipboard-sanitized-write') {
     return true
   }
+  if (permission === 'fullscreen') return Boolean(details.isMainFrame)
+  if (permission === 'media' && details.isMainFrame && details.mediaType !== 'video' &&
+    hasPageMicrophonePermission(webContents, requestingOrigin)) return true
 
   let requestHostname
   try {

@@ -24,11 +24,31 @@ const {
 
 const isDevelopmentMode = process.argv.some(arg => arg === '--development-mode')
 const testProfile = (isDevelopmentMode || !app.isPackaged) && process.env.MXCHAT_MIN_DEV_PROFILE
+const isWindowsPortable = app.isPackaged && process.platform === 'win32' &&
+  fs.existsSync(path.join(process.resourcesPath, 'mxchat-portable'))
+
+function windowsPortableProfile () {
+  const besideExe = path.join(path.dirname(app.getPath('exe')), 'User Data')
+  try {
+    fs.mkdirSync(besideExe, { recursive: true })
+    // fs.access on Windows does not check directory ACLs; verify an actual write.
+    fs.closeSync(fs.openSync(path.join(besideExe, '.portable-profile'), 'a'))
+    return besideExe
+  } catch {
+    const fallback = path.join(app.getPath('appData'), 'mxchat Min-portable')
+    fs.mkdirSync(fallback, { recursive: true })
+    return fallback
+  }
+}
+
 if (testProfile && path.isAbsolute(testProfile)) {
   fs.mkdirSync(testProfile, { recursive: true })
   app.setPath('userData', testProfile)
 } else if (isDevelopmentMode) {
   app.setPath('userData', path.join(app.getPath('appData'), 'mxchat Min-development'))
+} else if (isWindowsPortable) {
+  // Keep both the profile and Electron's single-instance lock separate from installed Min.
+  app.setPath('userData', windowsPortableProfile())
 } else {
   // Keep the existing profile when updating older builds of this browser.
   app.setPath('userData', path.join(app.getPath('appData'), 'mxchat Min'))
@@ -55,6 +75,7 @@ function clamp (n, min, max) {
 
 if (process.platform === 'win32') {
   (async function () {
+    app.setAppUserModelId(isWindowsPortable ? 'com.mxchat.min.portable' : 'com.mxchat.min')
     var squirrelCommand = process.argv[1]
     if (squirrelCommand === '--squirrel-install' || squirrelCommand === '--squirrel-updated') {
       isInstallerRunning = true
@@ -120,30 +141,29 @@ function saveWindowBounds (win) {
 }
 
 function sendIPCToWindow (window, action, data) {
-  if (window && window.isDestroyed()) {
-    console.warn('ignoring message ' + action + ' sent to destroyed window')
-    return
+  const existing = Boolean(window)
+  if (!window) window = createWindow()
+  if (window.isDestroyed()) return
+  const contents = getWindowWebContents(window)
+  const send = () => {
+    if (!window.isDestroyed() && contents && !contents.isDestroyed()) contents.send(action, data || {})
   }
-
-  if (window && getWindowWebContents(window).isLoadingMainFrame()) {
+  if (!contents || contents.isDestroyed()) return
+  if (!existing) {
+    contents.once('did-finish-load', send)
+  } else if (contents.isLoadingMainFrame()) {
     // immediately after a did-finish-load event, isLoading can still be true,
     // so wait a bit to confirm that the page is really loading
     setTimeout(function() {
-      if (getWindowWebContents(window).isLoadingMainFrame()) {
-        getWindowWebContents(window).once('did-finish-load', function () {
-          getWindowWebContents(window).send(action, data || {})
-        })
+      if (window.isDestroyed() || contents.isDestroyed()) return
+      if (contents.isLoadingMainFrame()) {
+        contents.once('did-finish-load', send)
       } else {
-         getWindowWebContents(window).send(action, data || {})
+        send()
       }
     }, 0)
-  } else if (window) {
-    getWindowWebContents(window).send(action, data || {})
   } else {
-    var window = createWindow()
-    getWindowWebContents(window).once('did-finish-load', function () {
-      getWindowWebContents(window).send(action, data || {})
-    })
+    send()
   }
 }
 
@@ -275,6 +295,10 @@ function createWindowWithBounds (bounds, customArgs) {
   newWin.on('close', function () {
     // save the window size for the next launch of the app
     saveWindowBounds(newWin)
+    if (customArgs.closeTaskWithWindow && customArgs.initialTask) {
+      const other = windows.getAll().find(win => win !== newWin)
+      if (other) sendIPCToWindow(other, 'min:close-moved-task', customArgs.initialTask)
+    }
   })
 
   newWin.on('focus', function () {
@@ -420,14 +444,27 @@ app.on('continue-activity', function(e, type, userInfo, details) {
   }
 })
 
-app.on('second-instance', function (e, argv, workingDir) {
-  if (windows.getCurrent()) {
-    if (windows.getCurrent().isMinimized()) {
-      windows.getCurrent().restore()
-    }
-    windows.getCurrent().focus()
+app.on('second-instance', function (e, argv) {
+  if (!appIsReady || isInstallerRunning) return
+  const current = windows.getCurrent()
+  if (current) {
+    if (current.isMinimized()) current.restore()
+    current.show()
+    current.focus()
     // add a tab with the new URL
     handleCommandLineArguments(argv)
+    return
+  }
+
+  const floating = [...floatingViews.values()].map(record => record.floating).find(win => win && !win.isDestroyed())
+  if (floating) {
+    if (floating.isMinimized()) floating.restore()
+    floating.show()
+    floating.focus()
+  } else {
+    // A background process without a registered window must not swallow a new launch.
+    const win = createWindow()
+    getWindowWebContents(win).once('did-finish-load', () => handleCommandLineArguments(argv))
   }
 })
 
@@ -443,8 +480,8 @@ app.on('activate', function (/* e, hasVisibleWindows */) {
   }
 })
 
-ipc.on('focusMainWebContents', function () {
-  getWindowWebContents(windows.getCurrent()).focus()
+ipc.on('focusMainWebContents', function (event) {
+  if (windows.windowFromContents(event.sender)) event.sender.focus()
 })
 
 ipc.on('showSecondaryMenu', function (event, data) {

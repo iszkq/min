@@ -6,6 +6,7 @@ const outFile = path.resolve(__dirname, '../dist/preload.js')
 const modules = [
   'js/preload/default.js',
   'js/preload/mxchat.js',
+  'js/preload/mxchat-preview.js',
   'js/preload/textExtractor.js',
   'js/preload/readerDetector.js',
   'js/preload/siteUnbreak.js',

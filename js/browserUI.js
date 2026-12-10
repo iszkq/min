@@ -45,7 +45,7 @@ function addTab (tabId = tabs.add(), options = {}) {
   }
 
   tabBar.addTab(tabId)
-  webviews.add(tabId)
+  webviews.add(tabId, undefined, options.webOnly === true)
 
   if (!options.openInBackground) {
     switchToTab(tabId, {
@@ -67,6 +67,19 @@ function moveTabLeft (tabId = tabs.getSelected()) {
 function moveTabRight (tabId = tabs.getSelected()) {
   tabs.moveBy(tabId, 1)
   tabBar.updateAll()
+}
+
+function moveTabToWindow (id) {
+  const tab = tabs.get(id)
+  const sourceTask = tasks.getSelected()
+  if (!tab || !sourceTask) return
+  const newTask = tasks.get(tasks.add({}, tasks.getIndex(sourceTask.id) + 1))
+  tabs.destroy(id)
+  newTask.tabs.add({ ...tab, selected: true })
+  if (tab.hasWebContents) newTask.tabs.update(id, { hasWebContents: true })
+  // Switch away before the other window attaches the existing WebContentsView.
+  switchToTask(sourceTask.id)
+  ipc.send('newWindow', { initialTask: newTask.id, closeTaskWithWindow: true })
 }
 
 /* destroys a task object and the associated webviews */
@@ -300,6 +313,8 @@ tabBar.events.on('tab-selected', function (id) {
 tabBar.events.on('tab-closed', function (id) {
   closeTab(id)
 })
+
+tabBar.events.on('tab-move-to-window', moveTabToWindow)
 
 module.exports = {
   addTask,

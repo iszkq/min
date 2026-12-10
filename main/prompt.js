@@ -32,8 +32,15 @@ function createPrompt (options, callback) {
   })
 
   // Load the HTML dialog box
-  promptWindow.loadURL('min://app/pages/prompt/index.html')
-  promptWindow.once('ready-to-show', () => { promptWindow.show() })
+  promptWindow.loadURL('min://app/pages/prompt/index.html').catch(() => {
+    if (!promptWindow.isDestroyed()) promptWindow.destroy()
+  })
+  promptWindow.once('ready-to-show', () => {
+    if (promptWindow.isDestroyed()) return
+    promptWindow.show()
+    if (options.foreground) promptWindow.focus()
+  })
+  return promptWindow
 }
 
 ipc.on('show-prompt', function (options, callback) {
@@ -53,6 +60,8 @@ ipc.on('open-prompt', function (event) {
     okLabel: options.ok,
     values: options.values,
     cancelLabel: options.cancel,
+    focusCancel: options.focusCancel === true,
+    originLabel: options.origin,
     darkMode: nativeTheme.shouldUseDarkColors
   })
 })

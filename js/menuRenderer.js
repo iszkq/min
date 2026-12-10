@@ -10,9 +10,13 @@ var PDFViewer = require('pdfViewer.js')
 var tabEditor = require('navbar/tabEditor.js')
 var readerView = require('readerView.js')
 var taskOverlay = require('taskOverlay/taskOverlay.js')
+const chatLinkTabs = new Map()
 
 module.exports = {
   initialize: function () {
+    ipc.on('min:close-moved-task', function (event, id) {
+      if (tasks.get(id) && tasks.getSelected()?.id !== id) browserUI.destroyTask(id)
+    })
     ipc.on('zoomIn', function () {
       webviewGestures.zoomWebviewIn(tabs.getSelected())
     })
@@ -74,13 +78,34 @@ module.exports = {
         return
       }
 
+      if (data.webOnly && data.url) {
+        const previous = chatLinkTabs.get(data.url)
+        const task = previous && tasks.getTaskContainingTab(previous)
+        if (task) {
+          if (task.id !== tasks.getSelected().id) browserUI.switchToTask(task.id)
+          browserUI.switchToTab(previous)
+          return
+        }
+      }
       var newTab = tabs.add({
         url: data.url || ''
       })
+      if (data.webOnly && data.url) {
+        chatLinkTabs.set(data.url, newTab)
+        if (chatLinkTabs.size > 256) chatLinkTabs.delete(chatLinkTabs.keys().next().value)
+      }
 
       browserUI.addTab(newTab, {
-        enterEditMode: !data.url // only enter edit mode if the new tab is empty
+        enterEditMode: !data.url, // only enter edit mode if the new tab is empty
+        webOnly: data.webOnly === true
       })
+    })
+
+    ipc.on('mxchat-focus-tab', function (_event, id) {
+      const task = tasks.getTaskContainingTab(id)
+      if (!task) return
+      if (task.id !== tasks.getSelected().id) browserUI.switchToTask(task.id)
+      browserUI.switchToTab(id)
     })
 
     ipc.on('mxchat-close-tab', function (event, id) {
@@ -95,6 +120,17 @@ module.exports = {
       const next = tabs.get().find(tab => tab.id !== id)
       if (next) browserUI.switchToTab(next.id, { focusWebview: false })
       else browserUI.addTab(undefined, { enterEditMode: false })
+    })
+
+    ipc.on('mxchat-tab-reattached', function (event, id) {
+      const task = tasks.getTaskContainingTab(id)
+      if (!task) return
+      if (task.id !== tasks.getSelected().id) {
+        task.tabs.setSelected(id)
+        browserUI.switchToTask(task.id)
+      } else {
+        browserUI.switchToTab(id)
+      }
     })
 
     ipc.on('saveCurrentPage', async function () {

@@ -32,6 +32,7 @@
     "@browsermt/bergamot-translator": "^0.4.9",
     "@electron/fuses": "^1.7.0",
     "@techstark/opencv-js": "4.11.0-release.1",
+    "cfb": "1.2.2",
     "chokidar": "^3.6.0",
     "dexie": "^3.0.3",
     "dragula": "github:minbrowser/dragula",
@@ -40,6 +41,7 @@
     "ffmpeg-static": "5.2.0",
     "ipaddr.js": "^2.5.0",
     "node-abi": "^3.8.0",
+    "officecrypto-tool": "0.0.19",
     "papaparse": "^5.5.1",
     "pdfjs-dist": "4.2.67",
     "punycode": "^2.3.1",
@@ -69,6 +71,7 @@
   "scripts": {
     "postinstall": "node ./scripts/setupDevEnv.js",
     "test": "standard --verbose js/**/*.js main/*.js",
+    "test:mxchat-windowing": "electron scripts/testMxchatWindows.cjs",
     "watch": "node ./scripts/watch.js",
     "startElectron": "electron . --development-mode",
     "start": "npm run build && concurrently \"npm run watch\" \"npm run startElectron\"",
@@ -87,8 +90,7 @@
     "updateFilters": "node ./ext/filterLists/updateEasylist.js",
     "updateHttpsList": "node ./ext/httpsUpgrade/updateHttpsList.js",
     "updateSuffixes": "node ./ext/publicSuffixes/updateSuffixes.js",
-    "lint": "prettier --write **/**/*.css **/**/*.md **/**/*.html **/**/*.json && standard --fix js/**/*.js main/*.js | snazzy",
-    "mxchatModels": "node mxchat-runtime/install-models.cjs"
+    "lint": "prettier --write **/**/*.css **/**/*.md **/**/*.html **/**/*.json && standard --fix js/**/*.js main/*.js | snazzy"
   },
   "repository": {
     "type": "git",

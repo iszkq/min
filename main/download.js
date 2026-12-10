@@ -75,6 +75,11 @@ function listenForDownloadHeaders (ses) {
 
   ses.webRequest.onHeadersReceived(function (details, callback) {
     if (details.resourceType === 'mainFrame' && details.responseHeaders) {
+      // A detached preview has its own Chromium PDF viewer; don't spawn a browser tab.
+      if (mxchatPreviews.isPreviewContents(details.webContents)) {
+        callback({ cancel: false })
+        return
+      }
       let sourceWindow
       if (details.webContents) {
         sourceWindow = windows.windowFromContents(details.webContents)?.win

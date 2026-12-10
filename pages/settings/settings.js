@@ -376,11 +376,7 @@ userAgentInput.addEventListener('input', function (e) {
 var updateNotificationsCheckbox = document.getElementById('checkbox-update-notifications')
 
 settings.get('updateNotificationsEnabled', function (value) {
-  if (value === false) {
-    updateNotificationsCheckbox.checked = false
-  } else {
-    updateNotificationsCheckbox.checked = true
-  }
+  updateNotificationsCheckbox.checked = value === true
 })
 
 updateNotificationsCheckbox.addEventListener('change', function (e) {
@@ -392,11 +388,7 @@ updateNotificationsCheckbox.addEventListener('change', function (e) {
 var usageStatisticsCheckbox = document.getElementById('checkbox-usage-statistics')
 
 settings.get('collectUsageStats', function (value) {
-  if (value === false) {
-    usageStatisticsCheckbox.checked = false
-  } else {
-    usageStatisticsCheckbox.checked = true
-  }
+  usageStatisticsCheckbox.checked = value === true
 })
 
 usageStatisticsCheckbox.addEventListener('change', function (e) {

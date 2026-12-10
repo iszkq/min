@@ -248,7 +248,11 @@ function setFilteringSettings (settings) {
 }
 
 function registerFiltering (ses) {
-  ses.webRequest.onBeforeRequest(handleRequest)
+  const { isOfficeEditorScript } = require('./mxchat-runtime/office/office-window.cjs')
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    if (isOfficeEditorScript(ses, details)) callback({ cancel: false })
+    else handleRequest(details, callback)
+  })
 }
 
 app.once('ready', function () {

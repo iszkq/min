@@ -143,6 +143,18 @@ input:hover[type="button"] {
   color: var(--prompt-muted);
   font: 13px/1.55 "Segoe UI", sans-serif;
   overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.min-prompt #prompt-origin:not([hidden]) {
+  margin: 10px 0 2px;
+  padding: 6px 9px;
+  border: 1px solid var(--prompt-border);
+  border-radius: 7px;
+  background: var(--prompt-field);
+  color: var(--prompt-ink);
+  font: 600 13px/1.45 "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
 }
 
 .min-prompt #prompt-status {

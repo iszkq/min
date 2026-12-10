@@ -13,6 +13,7 @@ const statistics = {
     statistics.usageDataCache[key] = value
   },
   incrementValue: function (key, value) {
+    if (settings.get('collectUsageStats') !== true) return
     if (statistics.usageDataCache[key]) {
       statistics.usageDataCache[key]++
     } else {
@@ -20,7 +21,7 @@ const statistics = {
     }
   },
   upload: function () {
-    if (settings.get('collectUsageStats') === false) {
+    if (settings.get('collectUsageStats') !== true) {
       return
     }
 
@@ -49,6 +50,7 @@ const statistics = {
 
     fetch('https://services.minbrowser.org/stats/v1/collect', {
       method: 'post',
+      credentials: 'omit',
       headers: {
         'Content-Type': 'application/json'
       },
@@ -67,7 +69,7 @@ const statistics = {
         statistics.usageDataCache = {
           created: Date.now()
         }
-        settings.set('usageData', null)
+        if (settings.get('collectUsageStats') === true) settings.set('usageData', null)
       })
       .catch(e => console.warn('failed to send usage statistics', e))
   },
@@ -75,32 +77,27 @@ const statistics = {
     setTimeout(statistics.upload, 10000)
     setInterval(statistics.upload, 24 * 60 * 60 * 1000)
 
-    statistics.usageDataCache = settings.get('usageData') || ({
-      created: Date.now()
-    })
+    statistics.usageDataCache = settings.get('collectUsageStats') === true && settings.get('usageData') || { created: Date.now() }
 
     setInterval(function () {
-      if (settings.get('collectUsageStats') === false) {
-        settings.set('usageData', null)
-      } else {
-        settings.set('usageData', statistics.usageDataCache)
-      }
+      if (settings.get('collectUsageStats') === true) settings.set('usageData', statistics.usageDataCache)
     }, 60000)
 
     settings.listen('collectUsageStats', function (value) {
-      if (value === false) {
-        // disabling stats collection should reset client ID
-        settings.set('clientID', undefined)
-      } else if (!settings.get('clientID')) {
-        settings.set('clientID', Math.random().toString().slice(2))
+      if (value !== true) {
+        statistics.usageDataCache = { created: Date.now() }
+        for (const key of ['clientID', 'installTime', 'usageData']) {
+          if (settings.get(key) !== undefined) settings.set(key, undefined)
+        }
+        return
+      }
+      if (!settings.get('clientID')) settings.set('clientID', Math.random().toString().slice(2))
+      if (!settings.get('installTime')) {
+        // Round opt-in time to the nearest hour to reduce uniqueness.
+        const roundingFactor = 60 * 60 * 1000
+        settings.set('installTime', Math.floor(Date.now() / roundingFactor) * roundingFactor)
       }
     })
-
-    if (!settings.get('installTime')) {
-      // round install time to nearest hour to reduce uniqueness
-      const roundingFactor = 60 * 60 * 1000
-      settings.set('installTime', Math.floor(Date.now() / roundingFactor) * roundingFactor)
-    }
 
     statistics.registerGetter('contentTypeFilters', function () {
       return (settings.get('filtering') || {}).contentTypes

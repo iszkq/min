@@ -180,7 +180,7 @@ const webviews = {
       return position
     }
   },
-  add: function (tabId, existingViewId) {
+  add: function (tabId, existingViewId, webOnly = false) {
     var tabData = tabs.get(tabId)
 
     // needs to be called before the view is created to that its listeners can be registered
@@ -194,6 +194,7 @@ const webviews = {
 
     ipc.send('createView', {
       existingViewId,
+      webOnly,
       id: tabId,
       boundsString: JSON.stringify(webviews.getViewBounds()),
       events: webviews.events.map(e => e.event).filter((i, idx, arr) => arr.indexOf(i) === idx)

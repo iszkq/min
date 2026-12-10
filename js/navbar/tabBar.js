@@ -22,10 +22,11 @@ function hideTabPreview () {
 }
 
 function showTabPreview (element, id) {
+  if (tabBar.dragulaInstance?.dragging || sidebarDrag) return
   hideTabPreview()
   previewedTab = element
   tabPreviewTimer = setTimeout(() => {
-    if (previewedTab !== element || !element.isConnected || !element.classList.contains('has-url')) return
+    if (tabBar.dragulaInstance?.dragging || sidebarDrag || previewedTab !== element || !element.isConnected || !element.classList.contains('has-url')) return
     const sidebar = tabBar.container.getBoundingClientRect()
     ipc.send('min:show-tab-preview', { id, x: sidebar.right, y: element.getBoundingClientRect().top - 4 })
   }, 280)
@@ -97,8 +98,11 @@ const tabBar = {
     }
 
     var closeTabButton = document.createElement('button')
-    closeTabButton.className = 'tab-icon tab-close-button i carbon:close'
+    closeTabButton.type = 'button'
+    closeTabButton.className = 'tab-icon tab-close-button'
     closeTabButton.setAttribute('aria-label', l('appMenuClose'))
+    closeTabButton.title = l('appMenuClose')
+    closeTabButton.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7m0-7-7 7" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg>'
 
     closeTabButton.addEventListener('click', function (e) {
       tabBar.events.emit('tab-closed', data.id)
@@ -253,28 +257,58 @@ const tabBar = {
     }
   },
   initializeTabDragging: function () {
+    let releasePoint = null
+    let startingPositions = []
+    let scrollTop = 0
+    const stack = tabBar.container.querySelector('.tab-sidebar-stack')
     tabBar.dragulaInstance = dragula([document.getElementById('tabs-inner')], {
       direction: 'vertical',
-      slideFactorY: 8
+      slideFactorY: 8,
+      revertOnSpill: true
     })
 
-    tabBar.dragulaInstance.on('drop', function (el, target, source, sibling) {
-      var tabId = el.getAttribute('data-tab')
-      if (sibling) {
-        var adjacentTabId = sibling.getAttribute('data-tab')
+    // Keep the browser chrome under the pointer while dragging across a page view.
+    tabBar.dragulaInstance.on('drag', function (el) {
+      releasePoint = null
+      scrollTop = stack.scrollTop
+      startingPositions = Array.from(tabBar.containerInner.children).filter(tab => tab !== el).map(tab => {
+        const rect = tab.getBoundingClientRect()
+        return { id: tab.dataset.tab, center: rect.top + rect.height / 2 }
+      })
+      hideTabPreview()
+      webviews.requestPlaceholder('sidebar-tab-drag')
+    })
+
+    function endPosition (event) {
+      if (tabBar.dragulaInstance.dragging) releasePoint = { x: event.clientX, y: event.clientY }
+    }
+    document.addEventListener('pointerup', endPosition, true)
+    document.addEventListener('mouseup', endPosition, true)
+
+    tabBar.dragulaInstance.on('dragend', function (el) {
+      const point = releasePoint
+      releasePoint = null
+      hideTabPreview()
+      webviews.hidePlaceholder('sidebar-tab-drag')
+      const id = el.dataset.tab
+      if (!point || !tabs.get(id)) { tabBar.updateAll(); return }
+      const sidebar = tabBar.container.getBoundingClientRect()
+      const margin = 24
+      if (point.x < sidebar.left - margin || point.x > sidebar.right + margin ||
+          point.y < sidebar.top - margin || point.y > sidebar.bottom + margin) {
+        tabBar.events.emit('tab-move-to-window', id)
+        return
       }
 
-      var oldTab = tabs.splice(tabs.getIndex(tabId), 1)[0]
-
-      var newIdx
-      if (adjacentTabId) {
-        newIdx = tabs.getIndex(adjacentTabId)
-      } else {
-        // tab was inserted at end
-        newIdx = tabs.count()
-      }
-
-      tabs.splice(newIdx, 0, oldTab)
+      // Sort by pointer position in the sidebar, not by the floating mirror's
+      // corner. The library's shadow can move while we drag across a row.
+      const y = point.y + stack.scrollTop - scrollTop
+      const next = startingPositions.find(tab => tab.center > y && tabs.get(tab.id))
+      const from = tabs.getIndex(id)
+      const target = next ? tabs.getIndex(next.id) : tabs.count()
+      const to = target > from ? target - 1 : target
+      if (from !== to) tabs.splice(to, 0, tabs.splice(from, 1)[0])
+      tabBar.updateAll()
     })
   },
   handleSizeChange: function () {

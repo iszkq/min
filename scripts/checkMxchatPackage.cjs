@@ -26,8 +26,15 @@ async function main(resources, fixtures) {
   }
   const engine = bundledOcr(resources);
   assert.ok(engine, 'The OCR runtime is missing');
-  const result = await engine.recognizeFile(path.join(fixtures, 'ocr.png'));
-  assert.match(result.text, /MXCHAT\s+2026/i);
+  try {
+    await engine.warm();
+    const image = path.join(fixtures, 'ocr.png');
+    for (let i=0; i<2; i++) {
+      const result = await engine.recognizeFile(image);
+      assert.match(result.text, /MXCHAT\s+2026/i);
+      assert.equal(result.engine,'pp-ocrv5');
+    }
+  } finally { engine.close(); }
   console.log(`Bundled dictation, transcription and OCR passed on ${process.platform}/${process.arch}`);
 }
 

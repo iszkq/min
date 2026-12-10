@@ -26,8 +26,12 @@ function buildAppMenu (options = {}) {
       click: function (item, window) { checkMxchatModels(window) }
     },
     {
-      label: '为此网站启用本机工具',
+      label: '为此网站启用本机工具和麦克风',
       click: function (item, window) { enableLocalToolsForPage(window) }
+    },
+    {
+      label: '查看当前网站的麦克风权限',
+      click: function (item, window) { showMicrophoneStatus(window).catch(error => console.warn(error.message)) }
     },
     { type: 'separator' },
     {
@@ -385,6 +389,14 @@ function buildAppMenu (options = {}) {
             label: l('appMenuClose'),
             accelerator: 'CmdOrCtrl+W',
             click: function (item, window) {
+              const focused = BaseWindow.getFocusedWindow()
+              if (focused && (
+                [...floatingViews.values()].some(record => record.floating === focused) ||
+                mxchatPreviews.isPreviewHost(focused)
+              )) {
+                focused.close()
+                return
+              }
               if (windows.getAll().length > 0 && !windows.getAll().some(win => win.isFocused())) {
                 // a devtools window is focused, close it
                 var contents = webContents.getAllWebContents()

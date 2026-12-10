@@ -18,15 +18,16 @@ const permissionRequests = {
       return ['carbon:cursor-1']
     } else if (request.permission === 'media' && request.details.mediaTypes) {
       var mediaIcons = {
-        video: 'carbon:video',
-        audio: 'carbon:microphone'
+        video: 'carbon:video'
       }
-      return request.details.mediaTypes.map(t => mediaIcons[t])
+      // Microphone requests use the foreground permission prompt, not tab badges.
+      return request.details.mediaTypes.map(t => mediaIcons[t]).filter(Boolean)
     }
     return []
   },
   getButtons: function (tabId) {
     var buttons = []
+    const shown = new Set()
     permissionRequests.requests.forEach(function (request) {
       const icons = permissionRequests.getIcons(request)
       //don't display buttons for unsupported permission types
@@ -35,6 +36,8 @@ const permissionRequests = {
       }
   
       if (request.tabId === tabId) {
+        if (shown.has(request.permission)) return
+        shown.add(request.permission)
         var button = document.createElement('button')
         button.className = 'tab-icon permission-request-icon'
         if (request.granted) {
@@ -63,6 +66,9 @@ const permissionRequests = {
     permissionRequests.listeners.push(listener)
   },
   initialize: function () {
+    const microphone = document.getElementById('microphone-request-button')
+    microphone.addEventListener('click', () => ipcRenderer.send('min:show-microphone-request'))
+    ipcRenderer.on('min:microphone-request', (_event, pending) => { microphone.hidden = !pending })
     ipcRenderer.on('updatePermissions', function (e, data) {
       var oldData = permissionRequests.requests
       permissionRequests.requests = data

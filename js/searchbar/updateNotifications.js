@@ -16,14 +16,16 @@ function getUpdateRandomNum () {
 }
 
 function getAvailableUpdates () {
-  if (settings.get('updateNotificationsEnabled') !== false) {
+  if (settings.get('updateNotificationsEnabled') === true) {
     console.info('checking for updates')
     fetch(UPDATE_URL, {
-      cache: 'no-cache'
+      cache: 'no-cache',
+      credentials: 'omit'
     })
       .then(res => res.json())
       .then(function (response) {
         console.info('got response from update check', response)
+        if (settings.get('updateNotificationsEnabled') !== true) return
         if (response.version &&
             compareVersions(window.globalArgs['app-version'], response.version) > 0 &&
             (!response.availabilityPercent || getUpdateRandomNum() < response.availabilityPercent)) {
@@ -44,6 +46,7 @@ function getAvailableUpdates () {
 }
 
 function showUpdateNotification (text, input, inputFlags) {
+  if (settings.get('updateNotificationsEnabled') !== true) return
   function displayUpdateNotification () {
     searchbarPlugins.reset('updateNotifications')
     searchbarPlugins.addResult('updateNotifications', {
@@ -79,6 +82,9 @@ setTimeout(getAvailableUpdates, 30000)
 setInterval(getAvailableUpdates, 24 * 60 * 60 * 1000)
 
 function initialize () {
+  settings.listen('updateNotificationsEnabled', function (enabled) {
+    if (enabled !== true) localStorage.removeItem('availableUpdate')
+  })
   searchbarPlugins.register('updateNotifications', {
     index: 11,
     trigger: function (text) {

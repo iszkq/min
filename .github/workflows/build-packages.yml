@@ -49,6 +49,11 @@ jobs:
           node -e "if (process.arch !== '${{ matrix.arch }}') process.exit(1)"
           git config --global url.https://github.com/.insteadOf ssh://git@github.com/
           npm ci
+      - name: Smoke-test preview windows and reattachment
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm run build
+          npm run test:mxchat-windowing
       - name: Prepare distributable speech models and sample audio
         run: node scripts/prepareMxchatReleaseModels.cjs "$env:MXCHAT_MODEL_PACKS" "$env:MXCHAT_RELEASE_FIXTURES"
       - name: Build offline OCR runtime and sample image
@@ -61,8 +66,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          npm run build
-          node scripts/packageMxchatWindows.js --with-models
+          node scripts/packageMxchatWindows.js --with-models --with-ocr
           $app = (Resolve-Path dist/app/min-win-x64-offline-ocr).Path
           $env:ELECTRON_RUN_AS_NODE = '1'
           & (Join-Path $app 'Min.exe') scripts/checkMxchatPackage.cjs (Join-Path $app 'resources') "$env:MXCHAT_RELEASE_FIXTURES"

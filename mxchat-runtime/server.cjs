@@ -100,7 +100,7 @@ async function startHelper({ origin, root, createSpeech, createFileSpeech, ocr, 
       try { return await result; } finally { workCount--; session.work.delete(result); }
     }
     if ((pathname === '/v1/capture' || pathname === '/v1/capture/edit') && method === 'POST' && capture) {
-      const mode = pathname.endsWith('/edit') ? 'edit' : searchParams.get('long') === '1' ? 'long' : 'capture';
+      const mode = pathname.endsWith('/edit') ? 'edit' : searchParams.get('long') === '1' ? 'long' : searchParams.get('hide') === '1' ? 'hide' : 'capture';
       const result = await work(async () => {
         const bytes = mode === 'edit' ? await readBody(request, 24 * MiB, 'image/png') : undefined;
         return capture({ mode, bytes, directory: session.directory, signal: session.controller.signal });

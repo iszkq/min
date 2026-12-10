@@ -5,6 +5,7 @@ const Arch = builder.Arch
 const { flipFuses, FuseVersion, FuseV1Options } = require('@electron/fuses')
 const path = require('path')
 const fs = require('node:fs/promises')
+const { applicationPatterns } = require('./releaseContent.js')
 
 function toPath (platform, arch) {
   if (platform == 'win32') {
@@ -70,7 +71,7 @@ module.exports = function (platform, extraOptions) {
 
   const options = {
     files: [
-      '**/*',
+      ...applicationPatterns,
       '!**/{.DS_Store,.git,.hg,.svn,CVS,RCS,SCCS,.gitignore,.gitattributes}',
       '!**/{appveyor.yml,.travis.yml,circle.yml}',
       '!**/node_modules/*.d.ts',

@@ -1,7 +1,27 @@
 const fs = require('node:fs/promises');
+const { createWriteStream } = require('node:fs');
 const { createHash } = require('node:crypto');
 const path = require('node:path');
-const { download } = require('../mxchat-runtime/install-models.cjs');
+const { Readable, Transform } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+
+// Build-time only. Never package this downloader with the browser.
+async function download(url, target, checksum) {
+  const limit = 240 * 1024 * 1024;
+  const response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(600000) });
+  if (!response.ok || !response.body || new URL(response.url).protocol !== 'https:' || Number(response.headers.get('Content-Length')) > limit) {
+    throw Error('构建模型下载失败或文件过大');
+  }
+  const hash = createHash('sha256');
+  let size = 0;
+  const verify = new Transform({ transform(chunk, encoding, done) {
+    size += chunk.length;
+    if (size > limit) return done(Error('构建模型文件过大'));
+    hash.update(chunk); done(null, chunk);
+  } });
+  await pipeline(Readable.fromWeb(response.body), verify, createWriteStream(target, { flags: 'wx' }));
+  if (hash.digest('hex') !== checksum) throw Error('构建模型校验失败：' + target);
+}
 
 const zipformer = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/resolve/98590b7ed6443e77b714204da2757d75e1a642f4/';
 const sensevoice = 'https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/';

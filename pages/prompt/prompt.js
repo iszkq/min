@@ -40,6 +40,11 @@ window.addEventListener('load', function () {
     heading.textContent = title
     heading.hidden = false
   }
+  if (params.originLabel) {
+    const origin = document.getElementById('prompt-origin')
+    origin.textContent = params.originLabel
+    origin.hidden = false
+  }
 
   if (rows.length) {
     const list = document.getElementById('prompt-status')
@@ -99,7 +104,7 @@ window.addEventListener('load', function () {
   ok.value = okLabel
   cancelButton.hidden = cancelLabel === false
   if (cancelLabel !== false) cancelButton.value = cancelLabel
-  if (!values.length) ok.focus()
+  if (!values.length) (params.focusCancel && !cancelButton.hidden ? cancelButton : ok).focus()
   ok.addEventListener('click', response)
   cancelButton.addEventListener('click', cancel)
   document.addEventListener('keydown', event => {

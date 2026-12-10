@@ -3,7 +3,7 @@ const windows = {
   hasEverCreatedWindow: false,
   nextId: 1,
   windowFromContents: function (webContents) {
-    return windows.openWindows.find(w => getWindowWebContents(w.win).id === webContents.id)
+    return windows.openWindows.find(w => !w.closed && !w.win.isDestroyed() && getWindowWebContents(w.win)?.id === webContents.id)
   },
   addWindow: function (window) {
     windows.hasEverCreatedWindow = true
