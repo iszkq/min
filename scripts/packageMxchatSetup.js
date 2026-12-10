@@ -9,6 +9,7 @@ if (!existsSync(path.join(main, 'resources', 'mxchat-models', 'offline-dictation
 }
 
 build({
+  publish: 'never',
   prepackaged: main,
   targets: Platform.WINDOWS.createTarget(['nsis'], Arch.x64),
   config: {

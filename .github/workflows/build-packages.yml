@@ -68,7 +68,12 @@ jobs:
           & (Join-Path $app 'mxchat Min.exe') scripts/checkMxchatPackage.cjs (Join-Path $app 'resources') "$env:MXCHAT_RELEASE_FIXTURES"
           Remove-Item Env:ELECTRON_RUN_AS_NODE
           node scripts/packageMxchatSetup.js
-          tar.exe -a -cf dist/app/mxchat-min-windows-x64-portable.zip -C dist/app mxchat-min-win-x64-offline-ocr
+          $zip = (Resolve-Path node_modules/7zip-bin/win/x64/7za.exe).Path
+          Push-Location dist/app
+          try {
+            & $zip a -tzip -mx=3 mxchat-min-windows-x64-portable.zip mxchat-min-win-x64-offline-ocr
+            & $zip t mxchat-min-windows-x64-portable.zip
+          } finally { Pop-Location }
       - name: Build and test macOS disk image
         if: runner.os == 'macOS'
         run: npm run ${{ matrix.command }}
