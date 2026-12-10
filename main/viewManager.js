@@ -116,12 +116,12 @@ async function clearPrivateBrowsingSession (browsingSession) {
   await Promise.allSettled([browsingSession.clearData(), browsingSession.clearCache(), browsingSession.clearAuthCache(), browsingSession.clearHostResolverCache()])
 }
 
-function bindTabSiteIcon (view, tabId) {
+function bindTabSiteIcon (view, tabId, initialHost) {
   const contents = view.webContents
   let loading
   function send (data) {
-    const host = getWindowFromViewContents(contents)
-    if (host) sendIPCToWindow(host, 'view-event', { tabId, event: 'tab-site-icon', args: [data] })
+    const host = getWindowFromViewContents(contents) || initialHost
+    if (host && !host.isDestroyed()) sendIPCToWindow(host, 'view-event', { tabId, event: 'tab-site-icon', args: [data] })
   }
 
   contents.on('did-start-navigation', (event, _url, inPage, isMainFrame) => {
@@ -182,7 +182,7 @@ function getDefaultViewWebPreferences () {
   )
 }
 
-function createView (existingViewId, id, boundsString, events, mxchatRecord, javascript) {
+function createView (existingViewId, id, boundsString, events, mxchatRecord, javascript, initialHost) {
   if (viewStateMap[id]) {
     console.warn("Creating duplicate view")
   }
@@ -213,7 +213,7 @@ function createView (existingViewId, id, boundsString, events, mxchatRecord, jav
     mxchatRuntime.add(mxchatRecord, view, mxchatRecord.host, checkMxchatModels)
   }
 
-  bindTabSiteIcon(view, id)
+  bindTabSiteIcon(view, id, initialHost)
 
   events.forEach(function (event) {
     view.webContents.on(event, function (e) {
@@ -546,7 +546,7 @@ ipc.on('createView', function (e, args) {
       record.host = owner
     }
   }
-  createView(record ? null : args.existingViewId, args.id, args.boundsString, args.events, record)
+  createView(record ? null : args.existingViewId, args.id, args.boundsString, args.events, record, undefined, owner)
 })
 
 ipc.on('destroyView', function (e, id) {

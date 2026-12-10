@@ -1,6 +1,9 @@
 name: Build mxchat Min packages
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/build-packages.yml']
 
 permissions:
   contents: read
