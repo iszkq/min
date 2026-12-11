@@ -17,18 +17,16 @@ def offline_only(*_args, **_options):
     raise RuntimeError('The packaged OCR model files are incomplete')
 
 
-def load_engine(model_root):
+def load_engine(model_root, config):
     # All model files must be supplied by the application bundle.
     DownloadFile.run = offline_only
-    config = json.loads((model_root / 'models.json').read_text(encoding='utf-8'))
     library_models = Path(rapidocr.__file__).parent / 'models'
     options = {
         'Global.log_level': 'error',
         'Global.use_cls': True,
         'Global.max_side_len': 3200,
-        # RapidOCR's default 'min' enlarges a narrow screenshot to a
-        # 736px short side even when the original already has usable text.
-        # Cap detection dimensions instead, without cropping the image.
+        # Keep narrow screenshots at their native scale instead of enlarging
+        # them to the detector's default minimum short edge.
         'Det.limit_type': 'max',
         'EngineConfig.onnxruntime.intra_op_num_threads': 4,
         'EngineConfig.onnxruntime.inter_op_num_threads': 1,
@@ -44,25 +42,53 @@ def load_engine(model_root):
         return RapidOCR(params=options)
 
 
-def recognize(engine, image):
-    with contextlib.redirect_stdout(sys.stderr):
-        pixels = engine.load_img(str(image))
-        result = engine(pixels)
-        # Give genuinely small or faint text a bounded second chance only
-        # when the native-size pass found nothing. Do not reload the models.
-        if not result.txts:
-            height, width = pixels.shape[:2]
-            scale = min(2.0, 1920 / max(height, width))
-            if min(height, width) < 480 and scale >= 1.2:
-                result = engine(cv2.resize(pixels, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC))
+def read_text(engine, pixels):
+    result = engine(pixels)
+    # Retry very small images at a higher scale only when the first pass is empty.
+    if not result.txts:
+        height, width = pixels.shape[:2]
+        scale = min(2.0, 1920 / max(height, width))
+        if min(height, width) < 480 and scale >= 1.2:
+            result = engine(cv2.resize(pixels, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC))
     return '\n'.join(result.txts or ())
+
+
+class OcrPipeline:
+    def __init__(self, model_root):
+        self.model_root = model_root
+        self.config = json.loads((model_root / 'models.json').read_text(encoding='utf-8'))
+        self.fast = None
+        self.standard = None
+        if 'fast' in self.config:
+            try:
+                self.fast = load_engine(model_root, self.config['fast'])
+            except Exception:
+                print('Lightweight PP-OCRv5 could not start; using the standard model', file=sys.stderr)
+        if self.fast is None:
+            self.standard = load_engine(model_root, self.config)
+
+    def recognize(self, image, high_quality=False):
+        with contextlib.redirect_stdout(sys.stderr):
+            initial = self.fast if self.fast is not None else self.standard
+            pixels = initial.load_img(str(image))
+            if self.fast is not None and not high_quality:
+                try:
+                    text = read_text(self.fast, pixels)
+                except Exception:
+                    print('Lightweight PP-OCRv5 inference failed; trying the standard model', file=sys.stderr)
+                else:
+                    if text:
+                        return {'text': text, 'profile': 'fast'}
+            if self.standard is None:
+                self.standard = load_engine(self.model_root, self.config)
+            return {'text': read_text(self.standard, pixels), 'profile': 'standard'}
 
 
 def send(message):
     print(json.dumps(message, ensure_ascii=False), flush=True)
 
 
-def run_worker(engine):
+def run_worker(pipeline):
     # stdin/stdout are private pipes opened by Min, never a network service.
     sys.stdin.reconfigure(encoding='utf-8')
     send({'ready': True})
@@ -70,21 +96,20 @@ def run_worker(engine):
         request = json.loads(line)
         request_id = request['id']
         try:
-            send({'id': request_id, 'text': recognize(engine, Path(request['file']))})
+            result = pipeline.recognize(Path(request['file']), request.get('highQuality') is True)
+            send({'id': request_id, **result})
         except Exception:
             send({'id': request_id, 'error': True})
-        finally:
-            del request
 
 
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     model_root, source = sys.argv[1:]
-    engine = load_engine(Path(model_root))
+    pipeline = OcrPipeline(Path(model_root))
     if source == '--worker':
-        run_worker(engine)
+        run_worker(pipeline)
     else:
-        send({'text': recognize(engine, Path(source))})
+        send(pipeline.recognize(Path(source)))
 
 
 if __name__ == '__main__':

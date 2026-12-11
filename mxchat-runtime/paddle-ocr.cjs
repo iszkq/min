@@ -42,7 +42,7 @@ function bundledOcr (resourcesPath) {
     if (!job) return
     state.job = job
     job.timer = setTimeout(() => stop(state, Error('本机文字识别超时')), limits.request)
-    state.process.stdin.write(JSON.stringify({ id: job.id, file: job.file }) + '\n', error => {
+    state.process.stdin.write(JSON.stringify({ id: job.id, file: job.file, highQuality: job.highQuality }) + '\n', error => {
       if (error) stop(state, Error('本机文字识别进程已断开'))
     })
   }
@@ -62,7 +62,9 @@ function bundledOcr (resourcesPath) {
     state.job = undefined
     if (job.cancelled) finish(job, job.cancelled)
     else if (typeof message.text === 'string') {
-      finish(job, null, { text: message.text.trim(), engine: 'pp-ocrv5', engineLabel: 'PaddleOCR PP-OCRv5 · 本机识别' })
+      const profile = ['fast', 'standard'].includes(message.profile) ? message.profile : undefined
+      const mode = profile === 'fast' ? '轻量识别' : job.highQuality ? '高精度识别' : '本机识别'
+      finish(job, null, { text: message.text.trim(), engine: 'pp-ocrv5', engineLabel: 'PaddleOCR PP-OCRv5 · ' + mode, profile })
     } else finish(job, Error('本机图文识别未完成'))
     dispatch(state)
   }
@@ -105,7 +107,7 @@ function bundledOcr (resourcesPath) {
     await state.ready
   }
 
-  async function recognizeFile (file, { signal } = {}) {
+  async function recognizeFile (file, { signal, highQuality } = {}) {
     signal?.throwIfAborted()
     const state = worker()
     if (state.queue.length + Number(Boolean(state.job)) >= limits.jobs) {
@@ -114,7 +116,7 @@ function bundledOcr (resourcesPath) {
       throw error
     }
     return new Promise((resolve, reject) => {
-      const job = { id: ++requestId, file: path.resolve(file), signal, resolve, reject }
+      const job = { id: ++requestId, file: path.resolve(file), signal, highQuality, resolve, reject }
       job.abort = () => {
         const cancelled = signal.reason instanceof Error ? signal.reason : new DOMException('OCR 已取消', 'AbortError')
         if (state.job === job) {
@@ -134,13 +136,13 @@ function bundledOcr (resourcesPath) {
     })
   }
 
-  async function recognize (bytes, { directory, signal }) {
+  async function recognize (bytes, { directory, signal, highQuality }) {
     validatePng(bytes)
     signal?.throwIfAborted()
     const file = path.join(directory, randomUUID() + '.png')
     try {
       await fs.writeFile(file, bytes, { flag: 'wx', mode: 0o600 })
-      return await recognizeFile(file, { signal })
+      return await recognizeFile(file, { signal, highQuality })
     } finally { await fs.rm(file, { force: true }).catch(() => {}) }
   }
 

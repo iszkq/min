@@ -22,10 +22,11 @@ MODELS = {
         'mobile': ('ch_PP-OCRv5_rec_mobile_infer.onnx', '5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5'),
     },
 }
+LIGHTWEIGHT = ('mobile', 'mobile')
 PROFILES = {
     ('win32', 'amd64'): ('server', 'server'),
     ('darwin', 'arm64'): ('mobile', 'server'),
-    ('darwin', 'x86_64'): ('mobile', 'mobile'),
+    ('darwin', 'x86_64'): LIGHTWEIGHT,
 }
 
 
@@ -37,6 +38,19 @@ def copy_model(source, destination, expected):
             output.write(chunk)
     if digest.hexdigest() != expected:
         raise ValueError(f'Model checksum is invalid: {destination.name}')
+
+
+def prepare_profile(profile, resources, cache, prepared):
+    entries = {}
+    for task, size in zip(('Det', 'Rec'), profile):
+        name, checksum = MODELS[task][size]
+        if name not in prepared:
+            cached = Path(cache) / name if cache else None
+            source = cached.open('rb') if cached and cached.is_file() else urlopen(ORIGIN + task.lower() + '/' + name, timeout=90)
+            copy_model(source, resources / name, checksum)
+            prepared.add(name)
+        entries[task] = {'name': name, 'size': size}
+    return entries
 
 
 def main():
@@ -53,12 +67,10 @@ def main():
         resources.mkdir()
         machine = platform.machine().lower()
         config = {'platform': sys.platform, 'arch': 'arm64' if machine == 'arm64' else 'x64'}
-        for task, size in zip(('Det', 'Rec'), profile):
-            name, checksum = MODELS[task][size]
-            cached = Path(cache) / name if cache else None
-            source = cached.open('rb') if cached and cached.is_file() else urlopen(ORIGIN + task.lower() + '/' + name, timeout=90)
-            copy_model(source, resources / name, checksum)
-            config[task] = {'name': name, 'size': size}
+        prepared = set()
+        config.update(prepare_profile(profile, resources, cache, prepared))
+        if profile != LIGHTWEIGHT:
+            config['fast'] = prepare_profile(LIGHTWEIGHT, resources, cache, prepared)
         (resources / 'models.json').write_text(json.dumps(config), encoding='utf-8')
         if prepare_only:
             resources.rename(output)

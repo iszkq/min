@@ -1,4 +1,4 @@
-const { app, ipcMain, BaseWindow, nativeTheme, dialog, safeStorage } = require('electron')
+const { app, ipcMain, BaseWindow, nativeTheme, dialog, safeStorage, Notification } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
@@ -6,10 +6,11 @@ const { release } = require('node:os')
 const { startHelper, validOrigin } = require('./server.cjs')
 const { createOfflineSpeech } = require('./offline-speech.cjs')
 const { createBibleTranscription } = require('./bible-transcription.cjs')
-const { modelStore: openModelStore, recognizeImage } = require('./windows.cjs')
+const { modelStore: openModelStore, recognizeImage, windowsOcr } = require('./windows.cjs')
 const { navigationAccount, readDesktopBookmarks } = require('./desktop-navigation-import.cjs')
 const { OfficeDraftStore } = require('./office/office-drafts.cjs')
 const { registerOfficeWindows } = require('./office/office-window.cjs')
+const { createChatNotifications } = require('./chat-notifications.cjs')
 const { previewImageAction } = require('./preview-image-actions.cjs')
 const { isLocalClipboardPreview } = require('./preview-windows.cjs')
 const { captureAssets } = require('./capture-assets.cjs')
@@ -24,20 +25,28 @@ const supportsBackdrop = process.platform === 'win32' && Number(release().split(
 let nativeCapture, captureOwner, captureSession
 const packagedOcr = bundledOcr(process.resourcesPath)
 function warmOcr () {
-  void packagedOcr?.warm().catch(() => {})
+  if (packagedOcr) void packagedOcr.warm().catch(() => {})
+  else if (process.platform === 'win32') windowsOcr.warm()
 }
 void app.whenReady().then(warmOcr)
-app.once('will-quit', () => packagedOcr?.close())
+app.once('will-quit', () => {
+  packagedOcr?.close()
+  windowsOcr.close()
+})
 
 async function recognizeWithFallback (run, fallback, signal) {
+  let empty = false
   try {
     const result = await run()
     if (result.text || !fallback) return result
+    empty = true
   } catch (error) {
     if (signal?.aborted || error.code === 'OCR_BUSY') throw error
     if (!fallback) throw Error('本机图文识别未完成，请用清晰原图重试')
   }
-  return fallback()
+  const result = await fallback()
+  const reason = empty ? 'PP-OCRv5 未识别到文字' : 'PP-OCRv5 暂不可用'
+  return { ...result, fallback: true, notice: [reason, result.notice].filter(Boolean).join(' · ') }
 }
 
 function prepare (origin, owner) {
@@ -64,6 +73,10 @@ function add (record, view, host, checkModels) {
   sessions.set(view.webContents.id, record)
   warmOcr()
   view.webContents.once('destroyed', () => void dispose(record))
+  view.webContents.on('render-process-gone', () => chatNotifications.reset(record))
+  view.webContents.on('did-start-navigation', event => {
+    if (event.isMainFrame && !event.isSameDocument) chatNotifications.reset(record)
+  })
 
   function audioPermission (contents, requestOrigin, details) {
     return !record.closed && record.isOriginAllowed() && contents && !contents.isDestroyed() &&
@@ -118,6 +131,7 @@ function dispose (record) {
   record.closed = true
   record.requestController.abort()
   officeWindows.closeOwner(record)
+  chatNotifications.reset(record)
   for (const [id, value] of sessions) if (record === value) sessions.delete(id)
   for (const child of record.children) if (!child.isDestroyed()) child.destroy()
   if (captureSession === record) nativeCapture?.cancel()
@@ -446,7 +460,7 @@ async function localRuntime (record) {
 
 const routes = [
   [/^\/v1\/status$/, ['GET']],
-  [/^\/v1\/(capture(?:\?(?:long|hide)=1|\/edit)?|ocr|speech\/(stream|transcribe))$/, ['POST']],
+  [/^\/v1\/(capture(?:\?(?:long|hide)=1|\/edit)?|ocr(?:\?quality=high)?|speech\/(stream|transcribe))$/, ['POST']],
   [/^\/v1\/speech\/stream\/[\da-f-]{36}(?:\?rate=\d{4,5})?$/, ['PUT', 'POST', 'DELETE']],
   [/^\/v1\/speech\/file\/(status|progress)$/, ['GET']],
   [/^\/v1\/speech\/file\/(start|chunk|finish|cancel)$/, ['POST']],
@@ -507,6 +521,11 @@ const officeWindows = registerOfficeWindows(getTrustedSession, {
   drafts: new OfficeDraftStore({ root: path.join(app.getPath('userData'), 'mxchat-office-documents'), safeStorage })
 })
 app.once('will-quit', () => officeWindows.close())
+
+const chatNotifications = createChatNotifications(Notification, record => record.chatWindow?.())
+for (const action of ['configure', 'update', 'show', 'reset', 'status']) {
+  ipcMain.handle('mxchat:notifications-' + action, (event, value) => chatNotifications[action](getTrustedSession(event), value))
+}
 
 ipcMain.handle('mxchat:native', (event, route, options) => serviceRequest(getTrustedSession(event), route, options))
 ipcMain.handle('mxchat:window-state', event => {

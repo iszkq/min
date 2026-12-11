@@ -11,7 +11,20 @@
     exposed = true
     contextBridge.exposeInMainWorld('mxchatMin', {
       captureHide: true,
+      ocrQualityRetry: process.platform === 'win32' || (process.platform === 'darwin' && process.arch === 'arm64'),
       previewChrome: true,
+      notifications: {
+        configureNotifications: value => ipcRenderer.invoke('mxchat:notifications-configure', value),
+        updateUnread: value => ipcRenderer.invoke('mxchat:notifications-update', value),
+        notifyMessage: value => ipcRenderer.invoke('mxchat:notifications-show', value),
+        resetNotifications: account => ipcRenderer.invoke('mxchat:notifications-reset', account),
+        notificationStatus: () => ipcRenderer.invoke('mxchat:notifications-status'),
+        onNotificationOpen (callback) {
+          const listener = (_event, value) => callback(value)
+          ipcRenderer.on('mxchat:notifications-open', listener)
+          return () => ipcRenderer.removeListener('mxchat:notifications-open', listener)
+        }
+      },
       office: {
         editorOriginFromWeb: true,
         openOffice: value => ipcRenderer.invoke('office:open', value),

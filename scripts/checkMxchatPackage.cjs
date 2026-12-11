@@ -29,10 +29,17 @@ async function main(resources, fixtures) {
   try {
     await engine.warm();
     const image = path.join(fixtures, 'ocr.png');
+    const hasHighQuality = process.platform==='win32' || (process.platform==='darwin' && process.arch==='arm64');
     for (let i=0; i<2; i++) {
       const result = await engine.recognizeFile(image);
       assert.match(result.text, /MXCHAT\s+2026/i);
       assert.equal(result.engine,'pp-ocrv5');
+      assert.equal(result.profile,hasHighQuality?'fast':'standard');
+    }
+    if(hasHighQuality) {
+      const highQuality=await engine.recognizeFile(image,{highQuality:true});
+      assert.match(highQuality.text,/MXCHAT\s+2026/i);
+      assert.equal(highQuality.profile,'standard');
     }
   } finally { engine.close(); }
   console.log(`Bundled dictation, transcription and OCR passed on ${process.platform}/${process.arch}`);

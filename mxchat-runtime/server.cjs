@@ -112,7 +112,7 @@ async function startHelper({ origin, root, createSpeech, createFileSpeech, ocr, 
       const value = await work(async () => {
         const bytes = await readBody(request, 24 * MiB, 'image/png');
         session.controller.signal.throwIfAborted();
-        return ocr(bytes, { directory: session.directory, signal: session.controller.signal });
+        return ocr(bytes, { directory: session.directory, signal: session.controller.signal, highQuality: searchParams.get('quality') === 'high' });
       });
       return send(response, 200, value);
     }

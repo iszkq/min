@@ -1,10 +1,8 @@
-const { execFile } = require('node:child_process');
+const { createWindowsOcr } = require('./windows-ocr.cjs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { promisify } = require('node:util');
-
-const execute = promisify(execFile);
+const windowsOcr = createWindowsOcr(path.join(__dirname, 'ocr.ps1'));
 const models = {
   streaming: ['offline-dictation', ['encoder', 'decoder', 'joiner', 'tokens']],
   sensevoice: ['offline-transcription', ['model', 'tokens']],
@@ -60,13 +58,8 @@ async function recognizeImage(bytes, { directory, signal }) {
   const file = path.join(directory, `${randomUUID()}.png`);
   try {
     await fs.writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
-    const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const { stdout } = await execute(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'ocr.ps1'), '-ImagePath', file], { windowsHide: true, signal, timeout: 60000, maxBuffer: 1024 * 1024 });
-    const { text } = JSON.parse(stdout.replace(/^\uFEFF/, ''));
-    return { text: typeof text === 'string' ? text : '', engineLabel: 'Windows OCR' };
-  } catch (error) {
-    if (String(error.stderr).includes('NO_OCR_LANGUAGE')) throw Error('Windows 未安装 OCR 语言包');
-    throw Error(error.killed ? '识别超时，请重试' : 'Windows OCR 识别失败');
+    const text = await windowsOcr.recognize(file, signal);
+    return { text, engineLabel: 'Windows OCR' };
   } finally {
     await fs.rm(file, { force: true }).catch(() => {});
   }
@@ -95,4 +88,4 @@ function modelStore(bundled) {
   } };
 }
 
-module.exports = { installedModels, recognizeImage, validatePng, validateModel, modelLocations, modelStore };
+module.exports = { installedModels, recognizeImage, windowsOcr, validatePng, validateModel, modelLocations, modelStore };

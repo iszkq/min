@@ -14,11 +14,17 @@ function ocrBundle (platform = process.platform, arch = process.arch, input = pr
     Det: /^ch_PP-OCRv5_(?:server|mobile)_det\.onnx$/,
     Rec: /^ch_PP-OCRv5_rec_(?:server|mobile)_infer\.onnx$/
   }
-  for (const task of ['Det', 'Rec']) {
-    const name = entry[task]?.name
-    if (!names[task].test(name || '') ||
-        !fs.statSync(path.join(models, name), { throwIfNoEntry: false })?.isFile()) {
-      throw Error('PP-OCRv5 运行包缺少 ' + task + ' 模型')
+  const profiles = [entry]
+  const hasHighQuality = platform === 'win32' || (platform === 'darwin' && arch === 'arm64')
+  if (hasHighQuality || entry.fast) profiles.push(entry.fast)
+  for (const profile of profiles) {
+    for (const task of ['Det', 'Rec']) {
+      const name = profile?.[task]?.name
+      if (!names[task].test(name || '') ||
+          (profile !== entry && (profile[task].size !== 'mobile' || !name.includes('_mobile_'))) ||
+          !fs.statSync(path.join(models, name), { throwIfNoEntry: false })?.isFile()) {
+        throw Error('PP-OCRv5 运行包缺少 ' + (profile === entry ? '' : '轻量 ') + task + ' 模型')
+      }
     }
   }
   return directory

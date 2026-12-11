@@ -49,6 +49,9 @@ class OfficeDraftStore {
       return {name:metadata.name,bytes,savedAt:metadata.savedAt};
     } finally { plain?.fill(0); }
   }
+  remove(identity) {
+    return fs.rm(path.join(this.root,this.digest(identity)+'.enc'),{force:true});
+  }
   write(identity,value,shouldWrite=()=>true) {
     const task=this.pending.then(async()=>{
       const digest=this.digest(identity),bytes=value.bytes;

@@ -12,7 +12,7 @@ Min 默认使用简体中文，顶部显示「无痕浏览」。标签页在左�
 
 内置模型的版本会在本机未找到兼容模型时直接使用安装包内的 Zipformer 和 SenseVoice，用户安装浏览器后无需再下载语音模型。模型放在安装目录的 `resources/mxchat-models`（macOS 为 `.app/Contents/Resources/mxchat-models`）。麦克风仍使用系统授权。
 
-附带 OCR 的版本使用本机 PP-OCRv5。Windows x64 使用高精度检测和识别，Apple 芯片使用轻量检测和高精度识别，Intel Mac 使用轻量检测和识别。打开 Min 时在后台预热 PP-OCRv5，不会读取图片；点击识别后复用同一个本机模型进程，退出 Min 时结束进程。Windows 在 PP-OCRv5 失败或识别不到文字时会尝试系统 OCR。
+附带 OCR 的版本使用本机 PP-OCRv5。Windows x64、Apple 芯片 Mac 和 Intel Mac 都在后台预热轻量检测和识别模型。Windows x64 与 Apple 芯片 Mac 在轻量模型未读到文字时会自动尝试高精度识别，也可以在图片预览中点「重新识别」直接调用。Windows 的高精度档使用高精度检测和识别，Apple 芯片 Mac 的高精度档复用轻量检测权重。Intel Mac 使用一套轻量模型。Windows 在 PP-OCRv5 无法完成识别时会尝试系统 OCR。
 
 浏览器使用 Min 的标题栏和窗口按钮。支持的站点可在弹出的页面、媒体预览或设置里使用各自的标题栏。本机接口只在已配置的聊天站点的主页面启用。
 

@@ -82,6 +82,7 @@ function registerOfficeWindows(getOwner, {drafts, resolveEditorOrigin=normalizeE
       main.send('office:commit',{id:entry.commitId,account:entry.account,roomId:entry.roomId,eventId:entry.eventId,name:entry.name,bytes:new Uint8Array(entry.bytes),editedAt:entry.savedAt});
     });
     entry.pendingPublish=false;entry.commitId=null;
+    entry.cleanupDraft=entry.legacyDraft;
   }
   async function finishClose(entry) {
     const win=entry.window;entry.closing=true;
@@ -93,9 +94,15 @@ function registerOfficeWindows(getOwner, {drafts, resolveEditorOrigin=normalizeE
       if(win.isDestroyed())return;
       if(entry.pendingPublish)win.webContents.send('office:commit-state');
       await publish(entry);
+      if(entry.cleanupDraft) {
+        await drafts.remove(entry.identity);
+        entry.cleanupDraft=false;
+      }
       if(!win.isDestroyed())win.destroy();
     } catch(error) {
-      if(!win.isDestroyed())win.webContents.send('office:commit-error',error.message);
+      if(!win.isDestroyed())win.webContents.send('office:commit-error',entry.cleanupDraft
+        ? '聊天已更新，旧版文档副本清理失败，请重试关闭。'
+        : '发送失败：'+error.message+'；修改仍保留在窗口中，请重试关闭。');
     } finally {entry.closing=false;}
   }
   async function ensureServer() {
@@ -157,7 +164,7 @@ function registerOfficeWindows(getOwner, {drafts, resolveEditorOrigin=normalizeE
     const isolated = sessionForEditor(record,editorOrigin);
     const win = new BrowserWindow({ width:1100,height:800,minWidth:640,minHeight:480,title:name+" · mxchat",icon:path.join(__dirname,"icon.png"),show:false,autoHideMenuBar:true,
       webPreferences:{ preload:path.join(__dirname,'office-preload.cjs'),session:isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true } });
-    const entry = { window:win,record,editorOrigin,url:`${origin}/${token}/office.html`,name,bytes,identity,current,account,roomId:value.roomId,eventId:value.eventId,pendingPublish:false,savedAt:saved?.savedAt,editing:Boolean(value.editing),dirty:false,closing:false,passwordTask:null,passwordLifetime:new AbortController() };
+    const entry = { window:win,record,editorOrigin,url:`${origin}/${token}/office.html`,name,bytes,identity,current,account,roomId:value.roomId,eventId:value.eventId,pendingPublish:false,legacyDraft:Boolean(saved),cleanupDraft:false,savedAt:saved?.savedAt,editing:Boolean(value.editing),dirty:false,closing:false,passwordTask:null,passwordLifetime:new AbortController() };
     // Only a new mxchat-web read-only request advertises an independent
     // local renderer. Never discard edits, passwords or restored drafts.
     const waitForPreview = value.localPreviewFallback === true && !entry.editing && !saved;
@@ -181,7 +188,7 @@ function registerOfficeWindows(getOwner, {drafts, resolveEditorOrigin=normalizeE
     win.webContents.on('will-attach-webview', event => event.preventDefault());
     win.on('close', event => {
       if (entry.exporting || entry.saving || entry.closing) { event.preventDefault(); return; }
-      if (!entry.dirty && !entry.pendingPublish) return;
+      if (!entry.dirty && !entry.pendingPublish && !entry.cleanupDraft) return;
       event.preventDefault();finishClose(entry);
     });
     win.on('closed', () => { finishPreviewStartup(entry); entries.delete(token); entry.passwordLifetime.abort(); entry.documentPassword=undefined; entry.bytes.fill(0); const pending=commits.get(entry.commitId);if(pending){commits.delete(entry.commitId);clearTimeout(pending.timer);pending.reject(Error('文档窗口已关闭'));} });
@@ -235,12 +242,11 @@ function registerOfficeWindows(getOwner, {drafts, resolveEditorOrigin=normalizeE
     try {
       if(!await entry.current())throw Error('文档窗口或登录会话已变化');
       output=await applyDocumentProtection(entry,name,bytes);
-      const result=await drafts.write(entry.identity,{name,bytes:output},async()=>child(event)===entry&&await entry.current());
       if(child(event)!==entry||!await entry.current())throw Error('文档窗口或登录会话已变化');
       const changed=!entry.bytes.equals(output);
-      entry.bytes.fill(0);entry.bytes=Buffer.from(output);entry.name=name;entry.savedAt=result.savedAt;
+      entry.bytes.fill(0);entry.bytes=Buffer.from(output);entry.name=name;entry.savedAt=Date.now();
       if(changed && value.modified===true){entry.pendingPublish=true;entry.commitId=null;}
-      return result;
+      return {savedAt:entry.savedAt};
     } finally {bytes.fill(0);if(output!==bytes)output?.fill(0);entry.saving=false;}
   });
   ipcMain.handle('office:download', async event=>{const entry=child(event);if(!entry||entry.exporting||entry.saving||entry.closing)throw Error('文档窗口忙，请稍后重试');entry.exporting=true;const bytes=Buffer.from(entry.bytes);try{return await download(entry,entry.name,bytes);}finally{bytes.fill(0);entry.exporting=false;}});

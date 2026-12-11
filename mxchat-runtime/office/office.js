@@ -64,7 +64,7 @@
         if (source.canFallback) {
           source.canFallback = false; localPreview.hidden = true; void bridge.previewStartup('ready').catch(() => {});
         }
-        status.textContent = source.savedAt ? '已恢复本机保存的文档' : editing ? '在线编辑 · Ctrl+S 保存到本机' : '在线预览'; save.disabled = mode.disabled = exportButton.disabled = false; break;
+        status.textContent = source.recovered ? '已恢复旧版保存的文档' : editing ? '在线编辑 · Ctrl+S 暂存，关闭时提交到聊天' : '在线预览'; save.disabled = mode.disabled = exportButton.disabled = false; break;
       case 'xinghuo-office-dirty':
         if (data.dirty) { revision++; setDirty(true); status.textContent = '有未保存的修改'; } break;
       case 'xinghuo-office-saving':
@@ -84,9 +84,9 @@
           if (saveKind === 'save') {
             const result = await bridge.save({name,bytes,modified:dirty});
             if (!Number.isFinite(result?.savedAt)) throw Error('未收到保存成功的确认');
-            source.bytes = bytes; source.name = name; source.savedAt = result.savedAt;
+            source.bytes = bytes; source.name = name; source.recovered = false;
             document.getElementById('name').textContent = name;
-            setDirty(revision !== version); status.textContent = dirty ? '已保存到本机，仍有新的修改' : '已保存到本机';
+            setDirty(revision !== version); status.textContent = dirty ? '已暂存，仍有新的修改' : '已暂存到当前窗口';
           } else {
             const exported = await bridge.export({name,bytes});
             status.textContent = exported ? (dirty ? '已下载，修改尚未保存' : '已下载') : '已取消下载，修改仍保留在窗口中';
@@ -116,7 +116,7 @@
   mode.onclick = () => { if (!ready || saving || (dirty && !confirm('切换模式会放弃尚未保存的修改，继续？'))) return; setDirty(false); loadAttempt=0; editing = !editing; mode.textContent = editing ? '切换预览' : '在线编辑'; load(); };
   document.getElementById('close').onclick = () => bridge.close();
   bridge.onCommitState?.(()=>{status.textContent='正在将已保存的修改更新到聊天…';frame.inert=true;save.disabled=true;exportButton.disabled=true;mode.disabled=true;});
-  bridge.onCommitError?.(message=>{frame.inert=false;save.disabled=!ready;mode.disabled=!ready;exportButton.disabled=false;status.textContent=`发送失败：${message}；文档已保留，请重试关闭`;});
+  bridge.onCommitError?.(message=>{frame.inert=false;save.disabled=!ready;mode.disabled=!ready;exportButton.disabled=false;status.textContent=message;});
   bridge.onError?.(message => fail(message));
   bridge.onSave?.(() => save.onclick());
   passwordForm.onsubmit=async event=>{
@@ -139,7 +139,7 @@
   };
   function initialize() {
     retry.hidden=true; localPreview.hidden=true; error.hidden=true;
-    bridge.source().then(value => { source = {...value,bytes:value.protectedDocument?null:new Uint8Array(value.bytes)}; localPreview.hidden=!value.canFallback; editing = value.editing; document.getElementById('name').textContent = value.name; document.title = `${value.name} · mxchat`; mode.textContent = editing ? '切换预览' : '在线编辑'; if(value.protectedDocument) requestPassword(); else load(); }).catch(cause => fail(cause.message));
+    bridge.source().then(value => { source = {...value,recovered:Boolean(value.savedAt),bytes:value.protectedDocument?null:new Uint8Array(value.bytes)}; localPreview.hidden=!value.canFallback; editing = value.editing; document.getElementById('name').textContent = value.name; document.title = `${value.name} · mxchat`; mode.textContent = editing ? '切换预览' : '在线编辑'; if(value.protectedDocument) requestPassword(); else load(); }).catch(cause => fail(cause.message));
   }
   retry.onclick = () => { if(!source){initialize();return;} if(!source.bytes){requestPassword();return;} if (dirty && !confirm('重新加载会放弃尚未保存的修改，继续？')) return; setDirty(false); loadAttempt=0; load(); };
   initialize();

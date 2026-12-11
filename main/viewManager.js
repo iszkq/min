@@ -681,6 +681,8 @@ function startNativeToolsForFrame (event) {
     record.isOriginAllowed = () => isNativeToolSite(record.origin)
     record.checkMicrophone = contents => hasPageMicrophonePermission(contents, record.origin)
     record.requestMicrophone = (contents, answer, url) => requestPageMicrophone(contents, answer, url, true)
+    record.chatWindow = () => floatingViews.get(id)?.floating || getWindowFromViewContents(contents) || host
+    record.focusChat = () => focusChatTab(id, contents, record.chatWindow())
     mxchatRuntime.add(record, view, host, checkMxchatModels)
     mxchatViews.set(id, record)
     return true
@@ -711,15 +713,19 @@ ipc.handle('min:chat-records-window', (event, name, action) => {
   }
   const detached = floatingViews.get(id)?.floating
   const win = detached || getWindowFromViewContents(contents) || viewStateMap[id]?.nativeToolsHost
+  return focusChatTab(id, contents, win)
+})
+
+function focusChatTab (id, contents, win) {
   if (!win || win.isDestroyed()) return false
   if (win.isMinimized()) win.restore()
   win.show()
   win.moveTop()
   win.focus()
-  if (win === detached) contents.focus()
+  if (win === floatingViews.get(id)?.floating) contents.focus()
   else sendIPCToWindow(win, 'mxchat-focus-tab', id)
   return true
-})
+}
 
 // The webpage can request a browser-owned prompt, never grant itself access.
 const nativeConsentRequests = new WeakMap()
