@@ -665,12 +665,13 @@ settings.listen('nativeToolsOrigin', origin => {
 })
 
 function startNativeToolsForFrame (event) {
+  const contents = event.sender
   const frame = event.senderFrame
-  if (!frame || frame !== event.sender.mainFrame || !isNativeToolSite(frame.origin) ||
+  if (!frame || frame !== contents.mainFrame || !isNativeToolSite(frame.origin) ||
     !mxchatRuntime.sameOrigin(frame.url, frame.origin)) return false
-  const id = getTabIDFromWebContents(event.sender)
+  const id = getTabIDFromWebContents(contents)
   const view = viewMap[id]
-  const host = getWindowFromViewContents(event.sender) || viewStateMap[id]?.nativeToolsHost
+  const host = getWindowFromViewContents(contents) || viewStateMap[id]?.nativeToolsHost
   if (!view || !host || host.isDestroyed() || !viewStateMap[id]?.nativeToolsHost) return false
   try {
     const current = mxchatViews.get(id)

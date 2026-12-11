@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict')
 const { execFile, execFileSync } = require('node:child_process')
 const { randomInt } = require('node:crypto')
-const { once } = require('node:events')
+const { EventEmitter, once } = require('node:events')
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { createServer } = require('node:http')
 const Module = require('node:module')
@@ -37,8 +37,22 @@ const filename = path.join(appRoot, 'main.build.js')
 const browser = new Module(filename, module)
 browser.filename = filename
 browser.paths = Module._nodeModulePaths(path.dirname(filename))
-browser._compile(readFileSync(filename, 'utf8') +
-  '\nmodule.exports = { windows, getWindowWebContents, getView, popOutCurrentPage, floatingViews, destroyView, settings, showMicrophoneStatus };', filename)
+// Supply a deterministic click event without depending on the OS notification center.
+let shownNotification
+class FixtureNotification extends EventEmitter {
+  static isSupported () { return true }
+  show () { shownNotification = this }
+  close () {}
+}
+const notificationRuntime = require(path.join(appRoot, 'mxchat-runtime', 'chat-notifications.cjs'))
+const createChatNotifications = notificationRuntime.createChatNotifications
+notificationRuntime.createChatNotifications = (_, windowFor) => createChatNotifications(FixtureNotification, windowFor)
+try {
+  browser._compile(readFileSync(filename, 'utf8') +
+    '\nmodule.exports = { windows, getWindowWebContents, getView, popOutCurrentPage, floatingViews, destroyView, settings, showMicrophoneStatus };', filename)
+} finally {
+  notificationRuntime.createChatNotifications = createChatNotifications
+}
 const api = browser.exports
 
 async function until (label, check) {
@@ -348,6 +362,28 @@ async function run () {
   const view = api.getView(id)
   const contents = view.webContents
   await contents.executeJavaScript('window.chatState = 314')
+
+  async function clickChatNotification () {
+    shownNotification = null
+    const shown = await contents.executeJavaScript(`(async () => {
+      const notifications = window.mxchatMin.notifications
+      const account = '@fixture:example.test'
+      const roomId = '!notifications:example.test'
+      window.openedNotificationRoom = ''
+      const unsubscribe = notifications.onNotificationOpen(({ roomId }) => {
+        window.openedNotificationRoom = roomId
+        unsubscribe()
+      })
+      await notifications.configureNotifications({ account, preferences: { sound: false, flash: false } })
+      await notifications.updateUnread({ account, rooms: [{ id: roomId, name: 'Fixture chat', unread: 1, muted: false }] })
+      return notifications.notifyMessage({ account, roomId, eventId: '$fixture', sender: 'Fixture', body: 'Hello' })
+    })()`)
+    assert.equal(shown, true)
+    assert.ok(shownNotification)
+    shownNotification.emit('click')
+    await until('notification click opens the room in the chat page', () =>
+      contents.executeJavaScript('window.openedNotificationRoom === "!notifications:example.test"'))
+  }
 
   const previews = () => BaseWindow.getAllWindows().filter(isPreviewHost)
   const primary = win => win.webContents || win.contentView.children.find(view => isPreviewContents(view.webContents))?.webContents
@@ -745,6 +781,15 @@ async function run () {
         await mxchatMin.frame.getWindowState()
         await mxchatMin.frame.setWindowMode('chat')
       })()`)
+      const otherURL = site + '/?notification-fixture=1'
+      chrome.send('addTab', { url: otherURL })
+      await until('another tab is loaded before the notification click', async () => {
+        const tab = await selected()
+        return tab !== id && api.getView(tab)?.webContents.getURL() === otherURL
+      })
+      await clickChatNotification()
+      await until('notification click selects the owning tab', async () =>
+        (await selected()) === id && host.contentView.children.includes(view))
       if (process.env.MXCHAT_TEST_PCM_WAV) {
         const { readPcmWav } = require(path.join(appRoot, 'mxchat-runtime', 'offline-speech.cjs'))
         const samples = readPcmWav(readFileSync(process.env.MXCHAT_TEST_PCM_WAV))
@@ -865,6 +910,10 @@ async function run () {
       await contents.executeJavaScript('window.chatState = 314')
     }
     if (i === 1) {
+      focusWindow(host)
+      await clickChatNotification()
+      await until('notification click focuses the independent chat window', () => floating.isFocused())
+      console.log('Notification clicks selected the owning tab and focused its independent window')
       await checkPreview('Boolean(window.open("/preview.html", "_blank"))', preview => preview.getURL() === office + '/document')
       await contents.executeJavaScript('mxchatMin.frame.controlWindow("close")')
     } else if (i === 0) {
