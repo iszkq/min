@@ -11,10 +11,9 @@ function isAttachment (header) {
 }
 
 function downloadHandler (event, item, webContents) {
-  let sourceWindow = windows.windowFromContents(webContents)?.win
-  if (!sourceWindow) {
-    sourceWindow = windows.getCurrent()
-  }
+  const pendingForm = pendingFormPopups.get(webContents)
+  const sourceWindow = getWindowFromViewContents(webContents) || pendingForm?.host ||
+    (webContents && !webContents.isDestroyed() && windows.windowFromContents(webContents)?.win) || windows.getCurrent()
 
   var savePathFilename
 
@@ -47,10 +46,11 @@ function downloadHandler (event, item, webContents) {
     delete currrentDownloadItems[item.getSavePath()]
     sendIPCToWindow(sourceWindow, 'download-info', {
       path: item.getSavePath(),
-      name: savePathFilename,
+      name: savePathFilename || path.basename(item.getSavePath()) || item.getFilename(),
       status: state,
       size: { received: item.getTotalBytes(), total: item.getTotalBytes() }
     })
+    if (pendingForm) closeDownloadedFormPopup(webContents)
   })
   return true
 }

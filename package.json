@@ -72,6 +72,7 @@
     "postinstall": "node ./scripts/setupDevEnv.js",
     "test": "standard --verbose js/**/*.js main/*.js",
     "test:mxchat-windowing": "electron scripts/testMxchatWindows.cjs",
+    "test:form-downloads": "electron scripts/testFormDownloads.cjs",
     "watch": "node ./scripts/watch.js",
     "startElectron": "electron . --development-mode",
     "start": "npm run build && concurrently \"npm run watch\" \"npm run startElectron\"",

@@ -2,6 +2,7 @@ var viewMap = {} // id: view
 var viewStateMap = {} // id: view state
 
 var temporaryPopupViews = {} // id: view
+const pendingFormPopups = new WeakMap()
 const mxchatRuntime = require('./mxchat-runtime/session.cjs')
 const mxchatPreviews = require('./mxchat-runtime/preview-windows.cjs')
 const mxchatViews = new Map()
@@ -224,6 +225,37 @@ function bindTabSiteIcon (view, tabId, initialHost) {
   })
 }
 
+// A URL-only new tab starts a fresh private partition and always issues a GET.
+// Let Chromium continue the original form/download request instead, including
+// its referrer policy and redirects. Ordinary links still get isolated tabs.
+function keepFormNavigation (sourceURL, details) {
+  const source = URL.parse(sourceURL)
+  const target = URL.parse(details.url)
+  if (!source || !['http:', 'https:'].includes(source.protocol)) return false
+
+  // Tally can open a blank window and set location asynchronously, or start
+  // from an opaque URL on another of its own subdomains.
+  const tally = url => url.protocol === 'https:' && !url.port && /(^|\.)tally\.so$/.test(url.hostname)
+  if (!details.url || details.url === 'about:blank') {
+    return tally(source) && (!details.frameName || details.frameName === '_blank')
+  }
+  if (!target || !['http:', 'https:'].includes(target.protocol) || target.username || target.password) return false
+  if (tally(source) && tally(target)) return true
+  return source.origin === target.origin &&
+    (Boolean(details.postBody) || /\/(?:download|export)(?:\/|$)/i.test(target.pathname))
+}
+
+function closeDownloadedFormPopup (contents) {
+  const pending = pendingFormPopups.get(contents)
+  if (!pending || contents.isDestroyed() || !['', 'about:blank'].includes(contents.getURL())) return
+  // A small attachment can finish before the renderer adopts its popup.
+  pending.finished = true
+  const id = getTabIDFromWebContents(contents)
+  if (!id) return
+  pendingFormPopups.delete(contents)
+  sendIPCToWindow(getWindowFromViewContents(contents) || pending.host, 'mxchat-close-tab', id)
+}
+
 function getDefaultViewWebPreferences () {
   return (
     {
@@ -317,10 +349,12 @@ function createView (existingViewId, id, boundsString, events, javascript, initi
       openOrdinaryTab(details.url, true)
       return { action: 'deny' }
     }
-    if (mxchatPreviews.isPreviewRequest(details)) {
+    const formNavigation = !mxchatRecord && !details.frameName?.startsWith('mxchat-') &&
+      keepFormNavigation(sourceURL, details)
+    if (!formNavigation && mxchatPreviews.isPreviewRequest(details)) {
       return mxchatPreviews.openPreview(previewOwner, details, URL.parse(sourceURL)?.origin, openOrdinaryTab)
     }
-    if (mxchatRecord || floatingViews.has(id)) {
+    if (mxchatRecord || (floatingViews.has(id) && !formNavigation)) {
       openOrdinaryTab(details.url)
       return { action: 'deny' }
     }
@@ -337,7 +371,7 @@ function createView (existingViewId, id, boundsString, events, javascript, initi
       when it is clicked.
       (https://github.com/minbrowser/min/issues/1835)
     */
-    if (details.url && details.url !== 'about:blank' && !details.features) {
+    if (!formNavigation && details.url && details.url !== 'about:blank' && !details.features) {
       getWindowWebContents(eventTarget).send('view-event', {
         tabId: id,
         event: 'new-tab',
@@ -352,7 +386,18 @@ function createView (existingViewId, id, boundsString, events, javascript, initi
       action: 'allow',
       overrideBrowserWindowOptions: { webPreferences: { session: view.webContents.session } },
       createWindow: function (options) {
-        const popupView = createWebContentsView(getDefaultViewWebPreferences(), options.webContents)
+        const popupView = createWebContentsView({ ...getDefaultViewWebPreferences(), session: contents.session }, options.webContents)
+        if (formNavigation) {
+          const child = popupView.webContents
+          pendingFormPopups.set(child, { host: eventTarget })
+          // Once a page actually commits, a later download must not close it.
+          const onCommit = (_, url) => {
+            if (url === 'about:blank') return
+            child.off('did-navigate', onCommit)
+            pendingFormPopups.delete(child)
+          }
+          child.on('did-navigate', onCommit)
+        }
 
         var popupId = Math.random().toString()
         temporaryPopupViews[popupId] = popupView
@@ -360,7 +405,7 @@ function createView (existingViewId, id, boundsString, events, javascript, initi
         getWindowWebContents(eventTarget).send('view-event', {
           tabId: id,
           event: 'did-create-popup',
-          args: [popupId, details.url]
+          args: [popupId, details.url, details.disposition === 'background-tab', webOnly]
         })
 
         return popupView.webContents
@@ -520,6 +565,7 @@ function createView (existingViewId, id, boundsString, events, javascript, initi
   view.setBounds(JSON.parse(boundsString))
 
   viewMap[id] = view
+  if (pendingFormPopups.get(contents)?.finished) closeDownloadedFormPopup(contents)
 
   return view
 }

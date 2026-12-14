@@ -250,15 +250,15 @@ tasks.on('tab-updated', function (id, key) {
   }
 })
 
-webviews.bindEvent('did-create-popup', function (tabId, popupId, initialURL) {
+webviews.bindEvent('did-create-popup', function (tabId, popupId, initialURL, background, webOnly) {
   var popupTab = tabs.add({
     // in most cases, initialURL will be overwritten once the popup loads, but if the URL is a downloaded file, it will remain the same
     url: initialURL,
     private: tabs.get(tabId).private
   })
   tabBar.addTab(popupTab)
-  webviews.add(popupTab, popupId)
-  switchToTab(popupTab)
+  webviews.add(popupTab, popupId, webOnly)
+  if (!background || settings.get('openTabsInForeground')) switchToTab(popupTab)
 })
 
 webviews.bindEvent('new-tab', function (tabId, url, openInForeground) {
